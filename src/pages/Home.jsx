@@ -1,7 +1,74 @@
+import { useState } from "react";
+import Category from "../Components/Category";
+import { useCart } from "../Components/CartContext";
+
 function Home() {
+  const [selectedCategory, setSelectedCategory] = useState("All");
+  const [selectedProduct, setSelectedProduct] = useState(null);
+
+  const {
+    cart,
+    addToCart,
+    changeQuantity,
+    removeFromCart,
+    wishlist,
+    toggleWishlist,
+  } = useCart();
+
+  const products = [
+    {
+      name: "Classic Outfit",
+      category: "Clothing",
+      image: "/images/outfit.jpg",
+      price: 3500,
+      rating: "4.8",
+      tag: "NEW",
+      description: "A stylish outfit designed for every moment.",
+    },
+    {
+      name: "Elegant Handbag",
+      category: "Bags",
+      image: "/images/bag.jpg",
+      price: 2800,
+      rating: "4.5",
+      tag: "",
+      description: "An elegant handbag for your everyday style.",
+    },
+    {
+      name: "Modern Shoes",
+      category: "Shoes",
+      image: "/images/shoes.jpg",
+      price: 4200,
+      rating: "4.9",
+      tag: "TRENDING",
+      description: "Modern and comfortable shoes.",
+    },
+    {
+      name: "Luxury Watch",
+      category: "Accessories",
+      image: "/images/watch.jpg",
+      price: 3000,
+      rating: "4.6",
+      tag: "",
+      description: "A timeless accessory for a classy look.",
+    },
+  ];
+
+  const filteredProducts =
+    selectedCategory === "All"
+      ? products
+      : products.filter((p) => p.category === selectedCategory);
+
+  const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
+
+  const totalPrice = cart.reduce(
+    (sum, item) => sum + item.price * item.quantity,
+    0,
+  );
+
   return (
     <main>
-      {/* Hero Section */}
+      {/* Hero */}
       <section className="hero">
         <video className="hero-video" autoPlay muted loop playsInline>
           <source src="/videos/hero-video.mp4" type="video/mp4" />
@@ -19,7 +86,7 @@ function Home() {
         </div>
       </section>
 
-      {/* Fashion Image Banner */}
+      {/* Fashion Banner */}
       <section className="fashion-banner">
         <img src="/images/center.jpg" alt="New fashion collection" />
 
@@ -30,69 +97,179 @@ function Home() {
         </div>
       </section>
 
-      {/* New Arrivals Section */}
+      {/* Categories */}
+      <Category
+        selectedCategory={selectedCategory}
+        onSelectCategory={setSelectedCategory}
+      />
+
+      {/* New Arrivals */}
       <section className="new-arrivals" id="new-arrivals">
         <div className="section-heading">
           <p>FRESH FROM ELAN</p>
-          <h2>New Arrivals</h2>
+          <h2>
+            {selectedCategory === "All" ? "New Arrivals" : selectedCategory}
+          </h2>
           <span>Explore our latest fashion collection.</span>
         </div>
 
+        <div className="filter-buttons">
+          {["All", "Clothing", "Bags", "Shoes", "Accessories"].map(
+            (category) => (
+              <button
+                key={category}
+                className={selectedCategory === category ? "active" : ""}
+                onClick={() => setSelectedCategory(category)}
+              >
+                {category === "All" ? "All Products" : category}
+              </button>
+            ),
+          )}
+        </div>
+
         <div className="product-grid">
-          <div className="product-card">
-            <div className="product-image">
-              <img src="/images/outfit.jpg" alt="Classic Outfit" />
-              <span className="product-tag">NEW</span>
-            </div>
-            <div className="product-info">
-              <h3>Classic Outfit</h3>
-              <p className="rating">
-                ★★★★★ <span>(4.8)</span>
-              </p>
-              <p className="price">Rs. 3,500</p>
-            </div>
-          </div>
+          {filteredProducts.map((product) => (
+            <div className="product-card" key={product.name}>
+              <div className="product-image">
+                <img src={product.image} alt={product.name} />
 
-          <div className="product-card">
-            <div className="product-image">
-              <img src="/images/bag.jpg" alt="Elegant Handbag" />
-            </div>
-            <div className="product-info">
-              <h3>Elegant Handbag</h3>
-              <p className="rating">
-                ★★★★☆ <span>(4.5)</span>
-              </p>
-              <p className="price">Rs. 2,800</p>
-            </div>
-          </div>
+                {product.tag && (
+                  <span className="product-tag">{product.tag}</span>
+                )}
 
-          <div className="product-card">
-            <div className="product-image">
-              <img src="/images/shoes.jpg" alt="Modern Shoes" />
-              <span className="product-tag">TRENDING</span>
-            </div>
-            <div className="product-info">
-              <h3>Modern Shoes</h3>
-              <p className="rating">
-                ★★★★★ <span>(4.9)</span>
-              </p>
-              <p className="price">Rs. 4,200</p>
-            </div>
-          </div>
+                {/* Wishlist Button */}
+                <button
+                  className="wishlist-btn"
+                  onClick={() => toggleWishlist(product)}
+                  aria-label="Add to wishlist"
+                >
+                  {wishlist.some((item) => item.name === product.name)
+                    ? "♥"
+                    : "♡"}
+                </button>
 
-          <div className="product-card">
-            <div className="product-image">
-              <img src="/images/watch.jpg" alt="Luxury Watch" />
+                <button
+                  className="quick-view-btn"
+                  onClick={() => setSelectedProduct(product)}
+                >
+                  QUICK VIEW
+                </button>
+              </div>
+
+              <div className="product-info">
+                <h3>{product.name}</h3>
+
+                <p className="rating">
+                  ★★★★★ <span>({product.rating})</span>
+                </p>
+
+                <p className="price">
+                  Rs. {product.price.toLocaleString("en-PK")}
+                </p>
+
+                <button
+                  className="add-cart-btn"
+                  onClick={() => addToCart(product)}
+                >
+                  ADD TO CART
+                </button>
+              </div>
             </div>
-            <div className="product-info">
-              <h3>Luxury Watch</h3>
-              <p className="rating">
-                ★★★★☆ <span>(4.6)</span>
-              </p>
-              <p className="price">Rs. 3,000</p>
+          ))}
+        </div>
+      </section>
+
+      {/* Quick View */}
+      {selectedProduct && (
+        <div
+          className="quick-view-overlay"
+          onClick={() => setSelectedProduct(null)}
+        >
+          <div
+            className="quick-view-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              className="close-quick-view"
+              onClick={() => setSelectedProduct(null)}
+            >
+              ×
+            </button>
+
+            <img src={selectedProduct.image} alt={selectedProduct.name} />
+
+            <div className="quick-view-details">
+              <p className="quick-view-category">{selectedProduct.category}</p>
+
+              <h2>{selectedProduct.name}</h2>
+
+              <p className="rating">★★★★★ ({selectedProduct.rating})</p>
+
+              <h3>Rs. {selectedProduct.price.toLocaleString("en-PK")}</h3>
+
+              <p>{selectedProduct.description}</p>
+
+              <button
+                className="quick-view-close-btn"
+                onClick={() => addToCart(selectedProduct)}
+              >
+                ADD TO CART
+              </button>
             </div>
           </div>
         </div>
+      )}
+
+      {/* Shopping Cart */}
+      <section className="shopping-cart" id="shopping-cart">
+        <div className="section-heading">
+          <p>YOUR SELECTION</p>
+          <h2>Shopping Cart ({totalItems})</h2>
+          <span>Your favourite pieces, all in one place.</span>
+        </div>
+
+        {cart.length === 0 ? (
+          <p className="empty-cart">Your shopping cart is empty.</p>
+        ) : (
+          <>
+            <div className="cart-items">
+              {cart.map((item) => (
+                <div className="cart-item" key={item.name}>
+                  <img src={item.image} alt={item.name} />
+
+                  <div className="cart-item-info">
+                    <h3>{item.name}</h3>
+
+                    <p>Rs. {item.price.toLocaleString("en-PK")}</p>
+
+                    <div className="quantity-controls">
+                      <button onClick={() => changeQuantity(item.name, -1)}>
+                        −
+                      </button>
+
+                      <span>{item.quantity}</span>
+
+                      <button onClick={() => changeQuantity(item.name, 1)}>
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    className="remove-cart"
+                    onClick={() => removeFromCart(item.name)}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="cart-total">
+              <h3>Total: Rs. {totalPrice.toLocaleString("en-PK")}</h3>
+            </div>
+          </>
+        )}
       </section>
     </main>
   );
