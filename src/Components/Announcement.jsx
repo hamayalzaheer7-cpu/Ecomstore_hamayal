@@ -2,12 +2,10 @@ function Announcement() {
   return (
     <div className="announcement">
       <div className="announcement-track">
-        <span>
-          NEW SEASON, NEW STYLE ✦ FREE DELIVERY ON ORDERS ABOVE RS. 5000 ✦
-        </span>
-        <span>
-          NEW SEASON, NEW STYLE ✦ FREE DELIVERY ON ORDERS ABOVE RS. 5000 ✦
-        </span>
+        <span>✨ FREE SHIPPING ON ORDERS ABOVE RS. 5000</span>
+        <span>♡ DISCOVER YOUR EVERYDAY STYLE WITH ÉLAN</span>
+        <span>✨ NEW COLLECTION NOW AVAILABLE</span>
+        <span>♡ FREE SHIPPING ON ORDERS ABOVE RS. 5000</span>
       </div>
     </div>
   );

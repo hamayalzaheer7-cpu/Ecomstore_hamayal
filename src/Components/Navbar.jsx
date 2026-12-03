@@ -4,7 +4,7 @@ import { useCart } from "./CartContext";
 
 function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
-  const { cart } = useCart();
+  const { cart, wishlist } = useCart();
 
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
 
@@ -33,12 +33,17 @@ function Navbar() {
       </div>
 
       <div className="nav-icons">
-        <button aria-label="Search">
+        <a href="#product-search" aria-label="Search">
           <Search />
-        </button>
+        </a>
+
         <button aria-label="Account">
           <User />
         </button>
+
+        <a href="#wishlist" className="wishlist-icon">
+          ♡<span className="wishlist-count">{wishlist.length}</span>
+        </a>
 
         <a href="#shopping-cart" className="cart-icon">
           <ShoppingBag />
