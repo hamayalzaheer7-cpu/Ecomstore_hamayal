@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { Search, ShoppingBag, User, Menu, X } from "lucide-react";
 import { useCart } from "./CartContext";
 
@@ -8,47 +9,53 @@ function Navbar() {
 
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
 
+  const closeMenu = () => setMenuOpen(false);
+
   return (
     <nav className="navbar">
-      <a href="/" className="logo">
+      <Link to="/" className="logo" onClick={closeMenu}>
         ÉLAN<span>.</span>
-      </a>
+      </Link>
 
       <div className={`nav-links ${menuOpen ? "active" : ""}`}>
-        <a href="/" onClick={() => setMenuOpen(false)}>
+        <Link to="/" onClick={closeMenu}>
           Home
-        </a>
-        <a href="#new-arrivals" onClick={() => setMenuOpen(false)}>
+        </Link>
+
+        <Link to="/new-arrivals" onClick={closeMenu}>
           New Arrivals
-        </a>
-        <a href="#collections" onClick={() => setMenuOpen(false)}>
+        </Link>
+
+        <Link to="/#collections" onClick={closeMenu}>
           Collections
-        </a>
-        <a href="#about" onClick={() => setMenuOpen(false)}>
+        </Link>
+
+        <Link to="/#about" onClick={closeMenu}>
           About Us
-        </a>
-        <a href="#contact" onClick={() => setMenuOpen(false)}>
+        </Link>
+
+        <Link to="/#contact" onClick={closeMenu}>
           Contact
-        </a>
+        </Link>
       </div>
 
       <div className="nav-icons">
-        <a href="#product-search" aria-label="Search">
+        <Link to="/new-arrivals" aria-label="Search">
           <Search />
-        </a>
+        </Link>
 
         <button aria-label="Account">
           <User />
         </button>
 
-        <a href="#wishlist" className="wishlist-icon">
+        <Link to="/#wishlist" className="wishlist-icon">
           ♡<span className="wishlist-count">{wishlist.length}</span>
-        </a>
+        </Link>
 
-        <a href="#shopping-cart" className="cart-icon">
+        <Link to="/cart" className="cart-icon">
           <ShoppingBag />
           <span className="cart-count">{cartCount}</span>
-        </a>
+        </Link>
 
         <button
           className="menu-toggle"

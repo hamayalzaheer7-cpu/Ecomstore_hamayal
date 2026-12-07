@@ -1480,3 +1480,169 @@ a {
     font-size: 24px;
   }
 }
+
+/* =========================
+   MY ORDERS
+========================= */
+
+.my-orders-section {
+  padding: 70px 7%;
+  background: #f8f9fc;
+  color: #102747;
+}
+
+.orders-list {
+  max-width: 950px;
+  margin: 35px auto;
+  display: flex;
+  flex-direction: column;
+  gap: 25px;
+}
+
+.order-card {
+  background: #fff;
+  border: 1px solid #e5e8ef;
+  padding: 25px;
+}
+
+.order-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #eee;
+}
+
+.order-header p {
+  color: #888;
+  font-size: 11px;
+  letter-spacing: 1px;
+  margin-bottom: 7px;
+}
+
+.order-header h3 {
+  font-size: 18px;
+}
+
+.order-status {
+  padding: 8px 16px;
+  background: #fff3df;
+  color: #a56a12;
+  font-size: 12px;
+  border-radius: 20px;
+  text-transform: capitalize;
+}
+
+.order-status.delivered {
+  background: #e5f7eb;
+  color: #238447;
+}
+
+.order-status.cancelled {
+  background: #ffe8e8;
+  color: #c03939;
+}
+
+.order-details {
+  padding: 20px 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  font-size: 13px;
+  color: #666;
+}
+
+.ordered-products {
+  border-top: 1px solid #eee;
+  padding-top: 20px;
+}
+
+.ordered-products > h4 {
+  margin-bottom: 15px;
+}
+
+.ordered-product {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 12px 0;
+  border-bottom: 1px solid #eee;
+}
+
+.ordered-product img {
+  width: 65px;
+  height: 75px;
+  object-fit: cover;
+}
+
+.ordered-product div {
+  flex: 1;
+}
+
+.ordered-product h4 {
+  font-size: 14px;
+  margin-bottom: 7px;
+}
+
+.ordered-product p {
+  font-size: 12px;
+  color: #777;
+}
+
+.ordered-product strong {
+  font-size: 13px;
+}
+
+.order-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 20px;
+  font-size: 13px;
+}
+
+.order-total h3 {
+  font-size: 17px;
+}
+
+.empty-orders {
+  text-align: center;
+  padding: 45px 15px;
+  background: #fff;
+  max-width: 600px;
+  margin: 30px auto;
+}
+
+.empty-orders h3 {
+  margin-bottom: 10px;
+}
+
+.empty-orders p {
+  color: #777;
+  font-size: 14px;
+}
+
+@media (max-width: 600px) {
+  .my-orders-section {
+    padding: 45px 5%;
+  }
+
+  .order-card {
+    padding: 18px;
+  }
+
+  .order-details {
+    grid-template-columns: 1fr;
+  }
+
+  .ordered-product img {
+    width: 55px;
+    height: 65px;
+  }
+
+  .order-total {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+}
