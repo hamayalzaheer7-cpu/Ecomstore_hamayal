@@ -105,11 +105,11 @@ function Checkout({ cart, setCart, onBack }) {
 
           <label>Phone Number</label>
           <input
-            type="tel"
+            type="number"
             name="phone"
             value={customer.phone}
             onChange={handleChange}
-            placeholder="03XXXXXXXXX"
+            placeholder="03-------"
             pattern="03[0-9]{9}"
             title="Enter a valid Pakistani mobile number"
             required
