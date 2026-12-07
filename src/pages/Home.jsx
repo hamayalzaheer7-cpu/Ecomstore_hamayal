@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useCart } from "../Components/CartContext";
 import Category from "../Components/Category";
+import Checkout from "../Components/Checkout";
 
 const products = [
   {
@@ -53,12 +54,15 @@ function Home() {
     changeQuantity,
     removeFromCart,
     toggleWishlist,
+    setCart,
   } = useCart();
 
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchTerm, setSearchTerm] = useState("");
   const [sortOrder, setSortOrder] = useState("default");
   const [selectedProduct, setSelectedProduct] = useState(null);
+  const [detailsProduct, setDetailsProduct] = useState(null);
+  const [showCheckout, setShowCheckout] = useState(false);
 
   const filteredProducts = products
     .filter((product) => {
@@ -80,6 +84,16 @@ function Home() {
 
   const total = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
+  if (showCheckout) {
+    return (
+      <Checkout
+        cart={cart}
+        setCart={setCart}
+        onBack={() => setShowCheckout(false)}
+      />
+    );
+  }
+
   return (
     <main>
       {/* Hero Section */}
@@ -96,8 +110,8 @@ function Home() {
             Personal Style
           </h1>
           <p>Elegance is an attitude. Make every moment yours.</p>
-          <a href="#new-arrivals" className="hero-btn">
-            Explore Collection
+          <a href="#collections" className="hero-btn">
+            Explore Now
           </a>
         </div>
       </section>
@@ -119,7 +133,7 @@ function Home() {
             Explore thoughtfully selected pieces that bring confidence and
             elegance to your everyday wardrobe.
           </p>
-          <a href="#new-arrivals">Discover More →</a>
+          <a href="#collections">Discover More →</a>
         </div>
       </section>
 
@@ -129,14 +143,14 @@ function Home() {
         setSelectedCategory={setSelectedCategory}
       />
 
-      {/* New Arrivals */}
+      {/* Products */}
       <section className="products-section" id="new-arrivals">
         <div className="section-heading">
           <p>OUR LATEST COLLECTION</p>
           <h2>New Arrivals</h2>
         </div>
 
-        {/* Search */}
+        {/* Search and Sorting */}
         <div className="product-toolbar" id="product-search">
           <input
             type="text"
@@ -171,18 +185,22 @@ function Home() {
           )}
         </div>
 
-        {/* Products */}
+        {/* Product Cards */}
         <div className="product-grid">
           {filteredProducts.length > 0 ? (
             filteredProducts.map((product) => {
               const isWishlisted = wishlist.some(
-                (item) => item.name === product.name,
+                (item) => item.id === product.id,
               );
 
               return (
                 <div className="product-card" key={product.id}>
                   <div className="product-image">
-                    <img src={product.image} alt={product.name} />
+                    <img
+                      src={product.image}
+                      alt={product.name}
+                      onClick={() => setDetailsProduct(product)}
+                    />
 
                     {product.tag && (
                       <span className="product-tag">{product.tag}</span>
@@ -191,7 +209,6 @@ function Home() {
                     <button
                       className={`wishlist-btn ${isWishlisted ? "liked" : ""}`}
                       onClick={() => toggleWishlist(product)}
-                      aria-label="Add to wishlist"
                     >
                       {isWishlisted ? "♥" : "♡"}
                     </button>
@@ -215,6 +232,13 @@ function Home() {
                       onClick={() => addToCart(product)}
                     >
                       Add to Cart
+                    </button>
+
+                    <button
+                      className="details-btn"
+                      onClick={() => setDetailsProduct(product)}
+                    >
+                      View Details
                     </button>
                   </div>
                 </div>
@@ -264,6 +288,45 @@ function Home() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Product Details */}
+      {detailsProduct && (
+        <section className="product-details">
+          <button className="back-btn" onClick={() => setDetailsProduct(null)}>
+            ← Back to Products
+          </button>
+
+          <div className="details-container">
+            <div className="details-image">
+              <img src={detailsProduct.image} alt={detailsProduct.name} />
+            </div>
+
+            <div className="details-info">
+              <p>{detailsProduct.category}</p>
+              <h2>{detailsProduct.name}</h2>
+              <span>★ {detailsProduct.rating}</span>
+
+              <h3>Rs. {detailsProduct.price.toLocaleString("en-PK")}</h3>
+
+              <p>{detailsProduct.description}</p>
+
+              <button
+                className="add-cart-btn"
+                onClick={() => addToCart(detailsProduct)}
+              >
+                Add to Cart
+              </button>
+
+              <button
+                className="details-wishlist-btn"
+                onClick={() => toggleWishlist(detailsProduct)}
+              >
+                ♡ Add to Wishlist
+              </button>
+            </div>
+          </div>
+        </section>
       )}
 
       {/* Wishlist */}
@@ -357,7 +420,12 @@ function Home() {
 
             <div className="cart-total">
               <h3>Total: Rs. {total.toLocaleString("en-PK")}</h3>
-              <button className="checkout-btn">Proceed to Checkout</button>
+              <button
+                className="checkout-btn"
+                onClick={() => setShowCheckout(true)}
+              >
+                Proceed to Checkout
+              </button>
             </div>
           </>
         )}
