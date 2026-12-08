@@ -1,7 +1,5 @@
-
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-
 import {
   Search,
   ShoppingBag,
@@ -11,7 +9,6 @@ import {
   Menu,
   X,
 } from "lucide-react";
-
 import { useCart } from "./CartContext";
 
 function Navbar() {
@@ -44,7 +41,9 @@ function Navbar() {
         </Link>
 
         <nav className={`nav-links ${menuOpen ? "active" : ""}`}>
-          <Link to="/" onClick={() => setMenuOpen(false)}>Home</Link>
+          <Link to="/" onClick={() => setMenuOpen(false)}>
+            Home
+          </Link>
 
           <Link to="/new-arrivals" onClick={() => setMenuOpen(false)}>
             New Arrivals
@@ -54,58 +53,45 @@ function Navbar() {
             Collections
           </a>
 
-          <a href="/#about" onClick={() => setMenuOpen(false)}>
+          <Link to="/about" onClick={() => setMenuOpen(false)}>
             About
-          </a>
-
-          <a href="/#contact" onClick={() => setMenuOpen(false)}>
+          </Link>
+          <Link to="/contact" onClick={() => setMenuOpen(false)}>
             Contact
-          </a>
+          </Link>
         </nav>
 
         <div className="nav-icons">
           <button
             className="nav-icon"
             onClick={() => setSearchOpen(!searchOpen)}
-            aria-label="Search"
           >
             <Search size={21} />
           </button>
 
-          <Link to="/wishlist" className="nav-icon wishlist-nav" title="Wishlist">
+          <Link to="/wishlist" className="nav-icon wishlist-nav">
             <Heart size={21} />
-
             {wishlistCount > 0 && (
               <span className="nav-count">{wishlistCount}</span>
             )}
           </Link>
 
-          <Link to="/my-orders" className="nav-icon" title="My Orders">
+          <Link to="/my-orders" className="nav-icon">
             <ClipboardList size={21} />
           </Link>
 
-          <Link to="/cart" className="nav-icon cart-nav" title="Shopping Cart">
+          <Link to="/cart" className="nav-icon cart-nav">
             <ShoppingBag size={21} />
-
-            {cartCount > 0 && (
-              <span className="nav-count">{cartCount}</span>
-            )}
+            {cartCount > 0 && <span className="nav-count">{cartCount}</span>}
           </Link>
 
-          {/* ADMIN PANEL */}
-          <Link
-            to="/admin"
-            className="nav-icon admin-nav"
-            title="Admin Panel"
-            aria-label="Admin Panel"
-          >
+          <Link to="/admin" className="nav-icon admin-nav" title="Admin Panel">
             <ShieldCheck size={21} />
           </Link>
 
           <button
             className="mobile-menu-btn"
             onClick={() => setMenuOpen(!menuOpen)}
-            aria-label="Toggle menu"
           >
             {menuOpen ? <X size={24} /> : <Menu size={24} />}
           </button>
@@ -120,7 +106,6 @@ function Navbar() {
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
           />
-
           <button type="submit">Search</button>
         </form>
       )}

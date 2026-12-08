@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { NavLink, Outlet, Link } from "react-router-dom";
+import { NavLink, Outlet, Link, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   Package,
@@ -11,54 +11,28 @@ import {
   Settings,
   Menu,
   X,
+  LogOut,
 } from "lucide-react";
 
 function AdminLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const navigate = useNavigate();
 
   const menuItems = [
-    {
-      name: "Dashboard",
-      path: "/admin",
-      icon: LayoutDashboard,
-      end: true,
-    },
-    {
-      name: "Products",
-      path: "/admin/products",
-      icon: Package,
-    },
-    {
-      name: "Homepage Editor",
-      path: "/admin/homepage",
-      icon: Image,
-    },
-    {
-      name: "Orders",
-      path: "/admin/orders",
-      icon: ShoppingBag,
-    },
-    {
-      name: "Customers",
-      path: "/admin/customers",
-      icon: Users,
-    },
-    {
-      name: "Discounts",
-      path: "/admin/discounts",
-      icon: Tag,
-    },
-    {
-      name: "Reviews",
-      path: "/admin/reviews",
-      icon: Star,
-    },
-    {
-      name: "Settings",
-      path: "/admin/settings",
-      icon: Settings,
-    },
+    { name: "Dashboard", path: "/admin", icon: LayoutDashboard, end: true },
+    { name: "Products", path: "/admin/products", icon: Package },
+    { name: "Homepage Editor", path: "/admin/homepage", icon: Image },
+    { name: "Orders", path: "/admin/orders", icon: ShoppingBag },
+    { name: "Customers", path: "/admin/customers", icon: Users },
+    { name: "Discounts", path: "/admin/discounts", icon: Tag },
+    { name: "Reviews", path: "/admin/reviews", icon: Star },
+    { name: "Settings", path: "/admin/settings", icon: Settings },
   ];
+
+  const handleLogout = () => {
+    localStorage.removeItem("elan-admin-login");
+    navigate("/", { replace: true });
+  };
 
   return (
     <div className="admin-layout">
@@ -112,13 +86,20 @@ function AdminLayout() {
           </button>
 
           <div>
-            <p>ÉLAN STUDIO ADMIN</p>
+            <p>ELAN STUDIO ADMIN</p>
             <h2>Store Management</h2>
           </div>
 
-          <Link to="/" className="admin-store-link">
-            View Store ↗
-          </Link>
+          <div className="admin-topbar-actions">
+            <Link to="/" className="admin-store-link">
+              View Store ↗
+            </Link>
+
+            <button className="admin-logout-btn" onClick={handleLogout}>
+              <LogOut size={17} />
+              Logout
+            </button>
+          </div>
         </header>
 
         <Outlet />

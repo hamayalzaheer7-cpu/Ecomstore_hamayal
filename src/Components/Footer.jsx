@@ -1,6 +1,8 @@
+import { Link } from "react-router-dom";
+
 function Footer() {
   return (
-    <footer className="footer" id="contact">
+    <footer className="footer">
       <div className="footer-container">
         <div className="footer-brand">
           <h2>
@@ -9,7 +11,6 @@ function Footer() {
           <p>
             Discover your style with ELAN STUDIO. Fashion made for every moment.
           </p>
-          
           <div className="social-icons">
             <a href="#instagram">Instagram</a>
           </div>
@@ -17,18 +18,18 @@ function Footer() {
 
         <div className="footer-links">
           <h3>Explore</h3>
-          <a href="/">Home</a>
-          <a href="#new-arrivals">New Arrivals</a>
-          <a href="#collections">Collections</a>
-          <a href="#about">About Us</a>
+          <Link to="/">Home</Link>
+          <Link to="/new-arrivals">New Arrivals</Link>
+          <a href="/#collections">Collections</a>
+          <Link to="/about">About Us</Link>{" "}
         </div>
 
         <div className="footer-links">
           <h3>Customer Care</h3>
-          <a href="#contact">Contact Us</a>
-          <a href="#shipping">Shipping Policy</a>
-          <a href="#returns">Returns & Exchange</a>
-          <a href="#privacy">Privacy Policy</a>
+          <Link to="/contact">Contact Us</Link>
+          <a href="/#shipping">Shipping Policy</a>
+          <a href="/#returns">Returns & Exchange</a>
+          <a href="/#privacy">Privacy Policy</a>
         </div>
 
         <div className="footer-contact">
