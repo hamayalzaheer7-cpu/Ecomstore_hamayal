@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useCart } from "../Components/CartContext";
 
 const products = [
@@ -45,13 +46,39 @@ const products = [
 ];
 
 function NewArrivals() {
+  const navigate = useNavigate();
+
   const { wishlist, addToCart, toggleWishlist } = useCart();
 
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchTerm, setSearchTerm] = useState("");
   const [sortOrder, setSortOrder] = useState("default");
   const [selectedProduct, setSelectedProduct] = useState(null);
-  const [detailsProduct, setDetailsProduct] = useState(null);
+
+  const reviews = JSON.parse(localStorage.getItem("elan-reviews") || "[]");
+
+  const getProductRating = (product) => {
+    const productReviews = reviews.filter(
+      (review) => review.productId === product.id,
+    );
+
+    if (productReviews.length === 0) {
+      return {
+        average: product.rating,
+        count: 0,
+      };
+    }
+
+    const total = productReviews.reduce(
+      (sum, review) => sum + review.rating,
+      0,
+    );
+
+    return {
+      average: (total / productReviews.length).toFixed(1),
+      count: productReviews.length,
+    };
+  };
 
   const filteredProducts = products
     .filter((product) => {
@@ -119,13 +146,15 @@ function NewArrivals() {
                 (item) => item.id === product.id,
               );
 
+              const productRating = getProductRating(product);
+
               return (
                 <div className="product-card" key={product.id}>
                   <div className="product-image">
                     <img
                       src={product.image}
                       alt={product.name}
-                      onClick={() => setDetailsProduct(product)}
+                      onClick={() => navigate(`/product/${product.id}`)}
                     />
 
                     {product.tag && (
@@ -149,8 +178,17 @@ function NewArrivals() {
 
                   <div className="product-info">
                     <p>{product.category}</p>
+
                     <h3>{product.name}</h3>
-                    <span className="product-rating">★ {product.rating}</span>
+
+                    <div className="customer-rating">
+                      <span>★ {productRating.average}</span>
+                      <small>
+                        ({productRating.count}{" "}
+                        {productRating.count === 1 ? "Review" : "Reviews"})
+                      </small>
+                    </div>
+
                     <h4>Rs. {product.price.toLocaleString("en-PK")}</h4>
 
                     <button
@@ -162,7 +200,7 @@ function NewArrivals() {
 
                     <button
                       className="details-btn"
-                      onClick={() => setDetailsProduct(product)}
+                      onClick={() => navigate(`/product/${product.id}`)}
                     >
                       View Details
                     </button>
@@ -176,7 +214,6 @@ function NewArrivals() {
         </div>
       </section>
 
-      {/* Quick View */}
       {selectedProduct && (
         <div
           className="quick-view-overlay"
@@ -197,9 +234,15 @@ function NewArrivals() {
 
             <div className="quick-view-info">
               <p>{selectedProduct.category}</p>
+
               <h2>{selectedProduct.name}</h2>
-              <span>★ {selectedProduct.rating}</span>
+
+              <span>★ {getProductRating(selectedProduct).average}</span>
+
+              <p>{getProductRating(selectedProduct).count} Customer Reviews</p>
+
               <h3>Rs. {selectedProduct.price.toLocaleString("en-PK")}</h3>
+
               <p>{selectedProduct.description}</p>
 
               <button
@@ -211,46 +254,19 @@ function NewArrivals() {
               >
                 Add to Cart
               </button>
+
+              <button
+                className="details-btn"
+                onClick={() => {
+                  navigate(`/product/${selectedProduct.id}`);
+                  setSelectedProduct(null);
+                }}
+              >
+                View Full Details
+              </button>
             </div>
           </div>
         </div>
-      )}
-
-      {/* Product Details */}
-      {detailsProduct && (
-        <section className="product-details">
-          <button className="back-btn" onClick={() => setDetailsProduct(null)}>
-            ← Back to Products
-          </button>
-
-          <div className="details-container">
-            <div className="details-image">
-              <img src={detailsProduct.image} alt={detailsProduct.name} />
-            </div>
-
-            <div className="details-info">
-              <p>{detailsProduct.category}</p>
-              <h2>{detailsProduct.name}</h2>
-              <span>★ {detailsProduct.rating}</span>
-              <h3>Rs. {detailsProduct.price.toLocaleString("en-PK")}</h3>
-              <p>{detailsProduct.description}</p>
-
-              <button
-                className="add-cart-btn"
-                onClick={() => addToCart(detailsProduct)}
-              >
-                Add to Cart
-              </button>
-
-              <button
-                className="details-wishlist-btn"
-                onClick={() => toggleWishlist(detailsProduct)}
-              >
-                ♡ Add to Wishlist
-              </button>
-            </div>
-          </div>
-        </section>
       )}
     </main>
   );

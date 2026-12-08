@@ -9,7 +9,7 @@ function Footer() {
           <p>
             Discover your style with ELAN STUDIO. Fashion made for every moment.
           </p>
-
+          
           <div className="social-icons">
             <a href="#instagram">Instagram</a>
           </div>
@@ -40,7 +40,7 @@ function Footer() {
       </div>
 
       <div className="footer-bottom">
-        <p>© 2026 ÉLAN STUDIO. All Rights Reserved.</p>
+        <p>© 2026 ELAN STUDIO. All Rights Reserved.</p>
         <p>Designed with love ♡</p>
       </div>
     </footer>

@@ -1,4 +1,4 @@
-const categories = [
+const defaultCategories = [
   {
     name: "Clothing",
     image: "/images/clothing.jpg",
@@ -17,7 +17,9 @@ const categories = [
   },
 ];
 
-function Category({ selectedCategory, setSelectedCategory }) {
+function Category({ selectedCategory, setSelectedCategory, categories }) {
+  const categoryList = categories || defaultCategories;
+
   return (
     <section className="category-section" id="collections">
       <div className="section-heading">
@@ -26,7 +28,7 @@ function Category({ selectedCategory, setSelectedCategory }) {
       </div>
 
       <div className="category-grid">
-        {categories.map((category) => (
+        {categoryList.map((category) => (
           <button
             className={`category-card ${
               selectedCategory === category.name ? "selected" : ""
@@ -35,6 +37,7 @@ function Category({ selectedCategory, setSelectedCategory }) {
             onClick={() => setSelectedCategory(category.name)}
           >
             <img src={category.image} alt={category.name} />
+
             <div className="category-overlay">
               <h3>{category.name}</h3>
               <span>Explore Collection →</span>

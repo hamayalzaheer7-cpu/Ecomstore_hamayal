@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 
 function MyOrders() {
   const [orders] = useState(() => {
@@ -6,7 +7,7 @@ function MyOrders() {
   });
 
   return (
-    <section className="my-orders-section" id="my-orders">
+    <section className="my-orders-section">
       <div className="section-heading">
         <p>YOUR PURCHASE HISTORY</p>
         <h2>My Orders</h2>
@@ -16,19 +17,24 @@ function MyOrders() {
         <div className="empty-orders">
           <h3>No Orders Yet</h3>
           <p>Your placed orders will appear here.</p>
+          <Link to="/new-arrivals" className="continue-shopping">
+            Explore Products
+          </Link>
         </div>
       ) : (
         <div className="orders-list">
-          {[...orders].reverse().map((order) => (
-            <div className="order-card" key={order.orderId}>
+          {[...orders].reverse().map((order, index) => (
+            <div className="order-card" key={order.orderId || index}>
               <div className="order-header">
                 <div>
                   <p>ORDER ID</p>
                   <h3>{order.orderId}</h3>
                 </div>
 
-                <span className={`order-status ${order.status.toLowerCase()}`}>
-                  {order.status}
+                <span
+                  className={`order-status ${(order.status || "Pending").toLowerCase()}`}
+                >
+                  {order.status || "Pending"}
                 </span>
               </div>
 
@@ -37,14 +43,14 @@ function MyOrders() {
                   <strong>Date:</strong> {order.orderDate}
                 </p>
                 <p>
-                  <strong>Name:</strong> {order.customer.name}
+                  <strong>Name:</strong> {order.customer?.name}
                 </p>
                 <p>
-                  <strong>Phone:</strong> {order.customer.phone}
+                  <strong>Phone:</strong> {order.customer?.phone}
                 </p>
                 <p>
-                  <strong>Address:</strong> {order.customer.address},{" "}
-                  {order.customer.city}
+                  <strong>Address:</strong> {order.customer?.address},{" "}
+                  {order.customer?.city}
                 </p>
                 <p>
                   <strong>Payment:</strong> {order.paymentMethod}
@@ -54,8 +60,11 @@ function MyOrders() {
               <div className="ordered-products">
                 <h4>Products</h4>
 
-                {order.products.map((product) => (
-                  <div className="ordered-product" key={product.id}>
+                {(order.products || []).map((product, productIndex) => (
+                  <div
+                    className="ordered-product"
+                    key={product.id || productIndex}
+                  >
                     <img src={product.image} alt={product.name} />
 
                     <div>
@@ -75,10 +84,17 @@ function MyOrders() {
 
               <div className="order-total">
                 <span>
-                  Shipping: Rs. {order.shipping.toLocaleString("en-PK")}
+                  Shipping: Rs. {(order.shipping || 0).toLocaleString("en-PK")}
                 </span>
-                <h3>Total: Rs. {order.total.toLocaleString("en-PK")}</h3>
+                <h3>Total: Rs. {(order.total || 0).toLocaleString("en-PK")}</h3>
               </div>
+
+              <Link
+                to={`/track-order/${encodeURIComponent(order.orderId)}`}
+                className="track-order-btn"
+              >
+                Track Order
+              </Link>
             </div>
           ))}
         </div>
