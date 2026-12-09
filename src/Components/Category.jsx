@@ -1,3 +1,5 @@
+import { useNavigate } from "react-router-dom";
+
 const defaultCategories = [
   {
     name: "Clothing",
@@ -17,7 +19,8 @@ const defaultCategories = [
   },
 ];
 
-function Category({ selectedCategory, setSelectedCategory, categories }) {
+function Category({ selectedCategory, categories }) {
+  const navigate = useNavigate();
   const categoryList = categories || defaultCategories;
 
   return (
@@ -34,7 +37,11 @@ function Category({ selectedCategory, setSelectedCategory, categories }) {
               selectedCategory === category.name ? "selected" : ""
             }`}
             key={category.name}
-            onClick={() => setSelectedCategory(category.name)}
+            onClick={() =>
+              navigate(
+                `/new-arrivals?category=${encodeURIComponent(category.name)}`,
+              )
+            }
           >
             <img src={category.image} alt={category.name} />
 
@@ -48,7 +55,7 @@ function Category({ selectedCategory, setSelectedCategory, categories }) {
 
       <button
         className="category-reset"
-        onClick={() => setSelectedCategory("All")}
+        onClick={() => navigate("/new-arrivals")}
       >
         View All Products
       </button>

@@ -14,9 +14,18 @@ function Contact() {
 
     const { name, email, subject, description } = message;
 
-    window.location.href = `mailto:hamayalzaheer@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(
+    const mailtoLink = `mailto:hamayalzaheer@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(
       `Name: ${name}\nEmail: ${email}\n\n${description}`,
     )}`;
+
+    setMessage({
+      name: "",
+      email: "",
+      subject: "",
+      description: "",
+    });
+
+    window.location.href = mailtoLink;
   };
 
   return (
