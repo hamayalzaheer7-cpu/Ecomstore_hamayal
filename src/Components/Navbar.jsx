@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Search,
@@ -18,7 +18,23 @@ function Navbar() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchText, setSearchText] = useState("");
 
+  const [settings, setSettings] = useState(() =>
+    JSON.parse(localStorage.getItem("elan-settings") || "{}"),
+  );
+
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const updateSettings = () => {
+      setSettings(JSON.parse(localStorage.getItem("elan-settings") || "{}"));
+    };
+
+    window.addEventListener("elan-settings-updated", updateSettings);
+
+    return () => {
+      window.removeEventListener("elan-settings-updated", updateSettings);
+    };
+  }, []);
 
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
   const wishlistCount = wishlist.length;
@@ -37,22 +53,19 @@ function Navbar() {
     <header className="navbar">
       <div className="nav-container">
         <Link to="/" className="logo">
-          ÉLAN.
+          {settings.storeName || "ÉLAN STUDIO"}.
         </Link>
 
         <nav className={`nav-links ${menuOpen ? "active" : ""}`}>
           <Link to="/" onClick={() => setMenuOpen(false)}>
             Home
           </Link>
-
           <Link to="/new-arrivals" onClick={() => setMenuOpen(false)}>
             New Arrivals
           </Link>
-
           <a href="/#collections" onClick={() => setMenuOpen(false)}>
             Collections
           </a>
-
           <Link to="/about" onClick={() => setMenuOpen(false)}>
             About
           </Link>

@@ -3,15 +3,14 @@ import { Settings, Save } from "lucide-react";
 
 function AdminSettings() {
   const [settings, setSettings] = useState(() => {
-    return (
-      JSON.parse(localStorage.getItem("elan-settings")) || {
-        storeName: "ÉLAN STUDIO",
-        email: "",
-        phone: "",
-        address: "",
-        currency: "PKR",
-      }
-    );
+    return {
+      storeName: "ÉLAN STUDIO",
+      email: "",
+      phone: "",
+      address: "",
+      currency: "PKR",
+      ...JSON.parse(localStorage.getItem("elan-settings") || "{}"),
+    };
   });
 
   const [saved, setSaved] = useState(false);
@@ -26,7 +25,11 @@ function AdminSettings() {
 
   const handleSave = (e) => {
     e.preventDefault();
+
     localStorage.setItem("elan-settings", JSON.stringify(settings));
+
+    window.dispatchEvent(new Event("elan-settings-updated"));
+
     setSaved(true);
   };
 

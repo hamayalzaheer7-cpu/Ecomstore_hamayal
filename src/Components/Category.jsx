@@ -1,25 +1,14 @@
+
 import { useNavigate } from "react-router-dom";
 
-const categories = [
-  {
-    name: "Clothing",
-    image: "/images/clothing3.jpg",
-  },
-  {
-    name: "Bags",
-    image: "/images/handbag.jpg",
-  },
-  {
-    name: "Shoes",
-    image: "/images/shoe2.jpg",
-  },
-  {
-    name: "Accessories",
-    image: "/images/jewllery.jpg",
-  },
+const defaultCategories = [
+  { name: "Clothing", image: "/images/clothing.jpg" },
+  { name: "Bags", image: "/images/bags.jpg" },
+  { name: "Shoes", image: "/images/shoes.jpg" },
+  { name: "Accessories", image: "/images/jewllery.jpg" },
 ];
 
-function Category() {
+function Category({ categories = defaultCategories }) {
   const navigate = useNavigate();
 
   return (
@@ -36,7 +25,7 @@ function Category() {
             key={category.name}
             onClick={() =>
               navigate(
-                `/new-arrivals?category=${encodeURIComponent(category.name)}`,
+                `/new-arrivals?category=${encodeURIComponent(category.name)}`
               )
             }
           >
