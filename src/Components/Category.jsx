@@ -1,17 +1,17 @@
 import { useNavigate } from "react-router-dom";
 
-const defaultCategories = [
+const categories = [
   {
     name: "Clothing",
-    image: "/images/clothing.jpg",
+    image: "/images/clothing3.jpg",
   },
   {
     name: "Bags",
-    image: "/images/bags.jpg",
+    image: "/images/handbag.jpg",
   },
   {
     name: "Shoes",
-    image: "/images/shoes.jpg",
+    image: "/images/shoe2.jpg",
   },
   {
     name: "Accessories",
@@ -19,9 +19,8 @@ const defaultCategories = [
   },
 ];
 
-function Category({ selectedCategory, categories }) {
+function Category() {
   const navigate = useNavigate();
-  const categoryList = categories || defaultCategories;
 
   return (
     <section className="category-section" id="collections">
@@ -31,11 +30,9 @@ function Category({ selectedCategory, categories }) {
       </div>
 
       <div className="category-grid">
-        {categoryList.map((category) => (
+        {categories.map((category) => (
           <button
-            className={`category-card ${
-              selectedCategory === category.name ? "selected" : ""
-            }`}
+            className="category-card"
             key={category.name}
             onClick={() =>
               navigate(
