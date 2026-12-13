@@ -5022,3 +5022,111 @@ a.admin-quick-card:hover {
     grid-template-columns: 1fr;
   }
 }
+/* Desktop */
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+}
+
+.product-grid img {
+  width: 100%;
+  height: 300px;
+  object-fit: cover;
+}
+
+/* Tablet */
+@media (max-width: 768px) {
+  .product-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+
+  .product-grid img {
+    height: 200px;
+  }
+}
+
+/* Mobile */
+@media (max-width: 480px) {
+  .product-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+
+  .product-grid img {
+    height: 150px;
+  }
+}
+
+/* FASHION BANNER RESPONSIVE */
+
+.fashion-banner {
+  display: flex;
+  align-items: center;
+  gap: 40px;
+}
+
+.banner-image {
+  flex: 1;
+  min-width: 0;
+  width: 50%;
+}
+
+.banner-image img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: 560px;
+  object-fit: cover;
+}
+
+/* Tablet */
+@media (max-width: 768px) {
+  .fashion-banner {
+    flex-direction: column;
+    gap: 25px;
+    padding: 30px 20px;
+  }
+
+  .banner-image {
+    width: 100%;
+  }
+
+  .banner-image img {
+    width: 100%;
+    height: 350px;
+    object-fit: cover;
+  }
+
+  .banner-content {
+    width: 100%;
+    text-align: center;
+  }
+}
+
+/* Mobile */
+@media (max-width: 480px) {
+  .fashion-banner {
+    padding: 20px 15px;
+    gap: 20px;
+  }
+
+  .banner-image {
+    width: 100%;
+  }
+
+  .banner-image img {
+    width: 100%;
+    height: 260px;
+    object-fit: cover;
+  }
+
+  .banner-content h2 {
+    font-size: 26px;
+  }
+
+  .banner-content p {
+    font-size: 14px;
+  }
+}
