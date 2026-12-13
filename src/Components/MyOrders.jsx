@@ -2,8 +2,34 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 
 function MyOrders() {
+  // Current logged-in customer
+  const customer = JSON.parse(
+    localStorage.getItem("elan-customer-login") || "{}",
+  );
+
+  // Sirf current customer ke orders filter karo
   const [orders] = useState(() => {
-    return JSON.parse(localStorage.getItem("elan-orders") || "[]");
+    const allOrders = JSON.parse(localStorage.getItem("elan-orders") || "[]");
+
+    return allOrders.filter((order) => {
+      const orderCustomerId = order.customerId ?? order.customer?.id;
+
+      const orderEmail = (
+        order.customerEmail ||
+        order.email ||
+        order.customer?.email ||
+        ""
+      ).toLowerCase();
+
+      const currentEmail = (customer.email || "").toLowerCase();
+
+      // ID match ya email match
+      if (customer.id && orderCustomerId) {
+        return String(customer.id) === String(orderCustomerId);
+      }
+
+      return currentEmail !== "" && orderEmail === currentEmail;
+    });
   });
 
   return (

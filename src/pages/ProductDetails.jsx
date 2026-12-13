@@ -2,7 +2,7 @@ import { useParams, Link } from "react-router-dom";
 import { useState } from "react";
 import { useCart } from "../Components/CartContext";
 
-const products = [
+const defaultProducts = [
   {
     id: 1,
     name: "Classic Outfit",
@@ -12,6 +12,10 @@ const products = [
     rating: 4.8,
     tag: "NEW",
     description: "A timeless outfit designed for effortless everyday elegance.",
+    details:
+      "Designed for women who love comfortable yet elegant fashion. This outfit is suitable for casual outings, gatherings and everyday styling.",
+    highlights: ["Elegant design", "Comfortable fit", "Versatile styling"],
+    sizes: ["S", "M", "L", "XL"],
   },
   {
     id: 2,
@@ -20,8 +24,10 @@ const products = [
     price: 2800,
     image: "/images/bag.jpg",
     rating: 4.5,
-    tag: "",
     description: "An elegant handbag that adds a refined touch to your look.",
+    details:
+      "A stylish handbag designed to complement your everyday outfits. Its elegant appearance makes it suitable for casual and formal occasions.",
+    highlights: ["Elegant appearance", "Everyday use", "Stylish design"],
   },
   {
     id: 3,
@@ -30,8 +36,11 @@ const products = [
     price: 4200,
     image: "/images/shoes.jpg",
     rating: 4.9,
-    tag: "TRENDING",
     description: "Comfortable and stylish shoes for every occasion.",
+    details:
+      "Designed to combine everyday comfort with modern fashion. These shoes are a great choice for casual outings and daily wear.",
+    highlights: ["Modern design", "Comfortable wear", "Versatile styling"],
+    sizes: ["36", "37", "38", "39", "40", "41"],
   },
   {
     id: 4,
@@ -40,8 +49,10 @@ const products = [
     price: 3000,
     image: "/images/watch.jpg",
     rating: 4.6,
-    tag: "",
     description: "A sophisticated watch made to complete your style.",
+    details:
+      "A refined accessory that adds a sophisticated finishing touch to your overall look.",
+    highlights: ["Classic styling", "Elegant finish", "Everyday accessory"],
   },
 ];
 
@@ -49,12 +60,22 @@ function ProductDetails() {
   const { id } = useParams();
   const { addToCart, wishlist, toggleWishlist } = useCart();
 
+  const savedProducts = JSON.parse(
+    localStorage.getItem("elan-products") || "null",
+  );
+
+  const products =
+    Array.isArray(savedProducts) && savedProducts.length > 0
+      ? savedProducts
+      : defaultProducts;
+
+  const product = products.find((item) => String(item.id) === String(id));
+
   const [quantity, setQuantity] = useState(1);
+  const [selectedSize, setSelectedSize] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [reviewText, setReviewText] = useState("");
   const [rating, setRating] = useState(5);
-
-  const product = products.find((item) => item.id === Number(id));
 
   const [reviews, setReviews] = useState(() => {
     return JSON.parse(localStorage.getItem("elan-reviews") || "[]");
@@ -69,18 +90,53 @@ function ProductDetails() {
     );
   }
 
-  const isWishlisted = wishlist.some((item) => item.id === product.id);
-
-  const productReviews = reviews.filter(
-    (review) => review.productId === product.id,
+  const isWishlisted = wishlist.some(
+    (item) => String(item.id) === String(product.id),
   );
 
+  const productReviews = reviews.filter(
+    (review) => String(review.productId) === String(product.id),
+  );
+
+  const averageRating =
+    productReviews.length > 0
+      ? (
+          productReviews.reduce(
+            (sum, review) => sum + Number(review.rating),
+            0,
+          ) / productReviews.length
+        ).toFixed(1)
+      : product.rating || 5;
+
+  // Product size options
+  const productSizes =
+    product.sizes ||
+    (product.category === "Clothing"
+      ? ["S", "M", "L", "XL"]
+      : product.category === "Shoes"
+        ? ["36", "37", "38", "39", "40", "41"]
+        : []);
+
+  // Add to Cart
   const handleAddToCart = () => {
-    for (let i = 0; i < quantity; i++) {
-      addToCart(product);
+    if (productSizes.length > 0 && !selectedSize) {
+      alert("Please select a size first.");
+      return;
     }
+
+    const cartProduct = {
+      ...product,
+      selectedSize: selectedSize || "",
+    };
+
+    for (let i = 0; i < quantity; i++) {
+      addToCart(cartProduct);
+    }
+
+    alert("Product added to cart!");
   };
 
+  // Submit Review
   const handleReviewSubmit = (e) => {
     e.preventDefault();
 
@@ -101,6 +157,7 @@ function ProductDetails() {
     const updatedReviews = [...reviews, newReview];
 
     setReviews(updatedReviews);
+
     localStorage.setItem("elan-reviews", JSON.stringify(updatedReviews));
 
     setCustomerName("");
@@ -119,16 +176,78 @@ function ProductDetails() {
 
         <div className="details-container">
           <div className="details-image">
-            <img src={product.image} alt={product.name} />
+            <img
+              src={product.image}
+              alt={product.name}
+              onError={(e) => {
+                e.currentTarget.style.display = "none";
+              }}
+            />
           </div>
 
           <div className="details-info">
             <p>{product.category}</p>
-            <h2>{product.name}</h2>
-            <span>★ {product.rating}</span>
-            <h3>Rs. {product.price.toLocaleString("en-PK")}</h3>
-            <p>{product.description}</p>
 
+            <h2>{product.name}</h2>
+
+            <span>★ {averageRating}</span>
+
+            <p>{productReviews.length} Customer Reviews</p>
+
+            <h3>Rs. {Number(product.price || 0).toLocaleString("en-PK")}</h3>
+
+            <p>
+              {product.description || "A beautiful addition to your wardrobe."}
+            </p>
+
+            {/* PRODUCT DETAILS */}
+            <div className="product-extra-details">
+              <h3>Product Description</h3>
+
+              <p>
+                {product.details ||
+                  `${product.name} is designed to bring style and elegance to your everyday look. A beautiful addition to your collection.`}
+              </p>
+            </div>
+
+            {/* PRODUCT HIGHLIGHTS */}
+            <div className="product-highlights">
+              <h3>Product Highlights</h3>
+
+              <ul>
+                {(
+                  product.highlights || [
+                    "Elegant design",
+                    "Premium style",
+                    "Perfect for everyday use",
+                  ]
+                ).map((highlight, index) => (
+                  <li key={index}>{highlight}</li>
+                ))}
+              </ul>
+            </div>
+
+            {/* SIZE SELECTION */}
+            {productSizes.length > 0 && (
+              <div className="product-size-section">
+                <h3>Select Size</h3>
+
+                <div className="product-size-options">
+                  {productSizes.map((size) => (
+                    <button
+                      type="button"
+                      key={size}
+                      className={selectedSize === size ? "selected-size" : ""}
+                      onClick={() => setSelectedSize(size)}
+                    >
+                      {size}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* QUANTITY */}
             <div className="quantity-controls">
               <button onClick={() => setQuantity(Math.max(1, quantity - 1))}>
                 −
@@ -149,10 +268,19 @@ function ProductDetails() {
             >
               {isWishlisted ? "♥ Added to Wishlist" : "♡ Add to Wishlist"}
             </button>
+
+            {/* SHIPPING INFORMATION */}
+            <div className="product-shipping-info">
+              <h4>Shipping & Returns</h4>
+              <p>✓ Cash on Delivery Available</p>
+              <p>✓ Free Shipping Above Rs. 5,000</p>
+              <p>✓ 7 Days Return Policy</p>
+            </div>
           </div>
         </div>
       </section>
 
+      {/* CUSTOMER REVIEWS */}
       <section className="reviews-section">
         <div className="section-heading">
           <p>WHAT CUSTOMERS SAY</p>
@@ -168,6 +296,7 @@ function ProductDetails() {
               placeholder="Your Name"
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
+              required
             />
 
             <label>Choose Rating</label>
@@ -190,6 +319,7 @@ function ProductDetails() {
               value={reviewText}
               onChange={(e) => setReviewText(e.target.value)}
               rows="4"
+              required
             />
 
             <button type="submit" className="submit-review-btn">

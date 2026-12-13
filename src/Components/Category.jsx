@@ -1,4 +1,3 @@
-
 import { useNavigate } from "react-router-dom";
 
 const defaultCategories = [
@@ -25,7 +24,7 @@ function Category({ categories = defaultCategories }) {
             key={category.name}
             onClick={() =>
               navigate(
-                `/new-arrivals?category=${encodeURIComponent(category.name)}`
+                `/new-arrivals?category=${encodeURIComponent(category.name)}`,
               )
             }
           >

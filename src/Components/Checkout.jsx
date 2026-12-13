@@ -1,13 +1,54 @@
 import { useState } from "react";
 
+function getCustomerInfo() {
+  const loggedInCustomer = JSON.parse(
+    localStorage.getItem("elan-customer-login") || "null",
+  );
+
+  const customers = JSON.parse(localStorage.getItem("elan-customers") || "[]");
+
+  const registeredCustomer = customers.find(
+    (item) => String(item.id) === String(loggedInCustomer?.id),
+  );
+
+  const allAddresses = JSON.parse(
+    localStorage.getItem("elan-addresses") || "{}",
+  );
+
+  const addresses = loggedInCustomer?.id
+    ? allAddresses[loggedInCustomer.id] || []
+    : [];
+
+  const firstAddress = addresses[0] || {};
+
+  return {
+    customer: {
+      id: loggedInCustomer?.id || null,
+      name:
+        firstAddress.fullName ||
+        registeredCustomer?.name ||
+        loggedInCustomer?.name ||
+        "",
+      email: registeredCustomer?.email || loggedInCustomer?.email || "",
+      phone: firstAddress.phone || registeredCustomer?.phone || "",
+      address: firstAddress.address || registeredCustomer?.address || "",
+      city: firstAddress.city || "",
+      postalCode: firstAddress.postalCode || "",
+    },
+    addresses,
+    selectedAddressId: firstAddress.id ? String(firstAddress.id) : "",
+  };
+}
+
 function Checkout({ cart, setCart, onBack }) {
-  const [customer, setCustomer] = useState({
-    name: "",
-    email: "",
-    phone: "",
-    address: "",
-    city: "",
-  });
+  const [initialData] = useState(getCustomerInfo);
+
+  const [savedAddresses] = useState(initialData.addresses);
+  const [selectedAddressId, setSelectedAddressId] = useState(
+    initialData.selectedAddressId,
+  );
+
+  const [customerDetails, setCustomerDetails] = useState(initialData.customer);
 
   const [couponCode, setCouponCode] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState(null);
@@ -34,15 +75,47 @@ function Checkout({ cart, setCart, onBack }) {
 
   const total = subtotal - discountAmount + shipping;
 
+  // Customer details update karo
   const handleChange = (e) => {
-    setCustomer({
-      ...customer,
-      [e.target.name]: e.target.value,
-    });
+    const { name, value } = e.target;
+
+    setCustomerDetails((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
+
+    // Agar customer manually address change kare
+    // toh saved address selection remove kar do
+    if (["name", "phone", "address", "city", "postalCode"].includes(name)) {
+      setSelectedAddressId("");
+    }
+  };
+
+  // Saved address select karo
+  const handleAddressSelect = (e) => {
+    const addressId = e.target.value;
+
+    setSelectedAddressId(addressId);
+
+    const selectedAddress = savedAddresses.find(
+      (item) => String(item.id) === addressId,
+    );
+
+    if (selectedAddress) {
+      setCustomerDetails((previous) => ({
+        ...previous,
+        name: selectedAddress.fullName,
+        phone: selectedAddress.phone,
+        address: selectedAddress.address,
+        city: selectedAddress.city,
+        postalCode: selectedAddress.postalCode || "",
+      }));
+    }
   };
 
   const getToday = () => {
     const date = new Date();
+
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, "0");
     const day = String(date.getDate()).padStart(2, "0");
@@ -50,6 +123,7 @@ function Checkout({ cart, setCart, onBack }) {
     return `${year}-${month}-${day}`;
   };
 
+  // Coupon apply karo
   const applyCoupon = () => {
     const code = couponCode.trim().toUpperCase();
 
@@ -79,7 +153,9 @@ function Checkout({ cart, setCart, onBack }) {
 
     if (subtotal < Number(coupon.minOrder || 0)) {
       setCouponMessage(
-        `Minimum order should be Rs. ${Number(coupon.minOrder).toLocaleString()}.`,
+        `Minimum order should be Rs. ${Number(
+          coupon.minOrder,
+        ).toLocaleString()}.`,
       );
       return;
     }
@@ -102,12 +178,14 @@ function Checkout({ cart, setCart, onBack }) {
     setCouponMessage("Coupon applied successfully!");
   };
 
+  // Coupon remove karo
   const removeCoupon = () => {
     setAppliedCoupon(null);
     setCouponCode("");
     setCouponMessage("Coupon removed.");
   };
 
+  // Order place karo
   const handleSubmit = (e) => {
     e.preventDefault();
 
@@ -116,9 +194,39 @@ function Checkout({ cart, setCart, onBack }) {
     const orderId = "ELAN" + Date.now().toString().slice(-6);
 
     const newOrder = {
+      id: orderId,
       orderId,
-      customer,
-      products: cart,
+
+      // Customer details
+      customerId: customerDetails.id,
+      customerName: customerDetails.name,
+      customerEmail: customerDetails.email,
+      customerPhone: customerDetails.phone,
+      email: customerDetails.email,
+
+      customer: {
+        id: customerDetails.id,
+        name: customerDetails.name,
+        email: customerDetails.email,
+        phone: customerDetails.phone,
+        address: customerDetails.address,
+        city: customerDetails.city,
+        postalCode: customerDetails.postalCode,
+      },
+
+      // Delivery address details
+      deliveryAddress: {
+        fullName: customerDetails.name,
+        phone: customerDetails.phone,
+        address: customerDetails.address,
+        city: customerDetails.city,
+        postalCode: customerDetails.postalCode,
+      },
+
+      savedAddressId: selectedAddressId || null,
+
+      // Products and payment details
+      products: cart.map((item) => ({ ...item })),
       subtotal,
       shipping,
       discountCode: appliedCoupon ? appliedCoupon.code : "",
@@ -141,14 +249,20 @@ function Checkout({ cart, setCart, onBack }) {
     setOrderPlaced(true);
   };
 
+  // Order success screen
   if (orderPlaced) {
     return (
       <section className="checkout-success">
         <div className="success-icon">✓</div>
+
         <h2>Order Placed Successfully!</h2>
+
         <p>Thank you for shopping with ÉLAN STUDIO.</p>
+
         <h3>Order ID: {orderNumber}</h3>
+
         <p>Your order has been received and is being processed.</p>
+
         <button onClick={onBack}>Continue Shopping</button>
       </section>
     );
@@ -166,11 +280,28 @@ function Checkout({ cart, setCart, onBack }) {
         <form className="checkout-form" onSubmit={handleSubmit}>
           <h3>Delivery Information</h3>
 
+          {/* Saved Addresses */}
+          {savedAddresses.length > 0 && (
+            <div className="saved-address-select">
+              <label>Select Saved Address</label>
+
+              <select value={selectedAddressId} onChange={handleAddressSelect}>
+                <option value="">Enter Address Manually</option>
+
+                {savedAddresses.map((item) => (
+                  <option key={item.id} value={String(item.id)}>
+                    {item.fullName} - {item.city} - {item.address}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <label>Full Name</label>
           <input
             type="text"
             name="name"
-            value={customer.name}
+            value={customerDetails.name}
             onChange={handleChange}
             placeholder="Enter your full name"
             required
@@ -180,7 +311,7 @@ function Checkout({ cart, setCart, onBack }) {
           <input
             type="email"
             name="email"
-            value={customer.email}
+            value={customerDetails.email}
             onChange={handleChange}
             placeholder="Enter your email"
             required
@@ -190,7 +321,7 @@ function Checkout({ cart, setCart, onBack }) {
           <input
             type="tel"
             name="phone"
-            value={customer.phone}
+            value={customerDetails.phone}
             onChange={handleChange}
             placeholder="03XXXXXXXXX"
             pattern="03[0-9]{9}"
@@ -201,7 +332,7 @@ function Checkout({ cart, setCart, onBack }) {
           <label>Complete Address</label>
           <textarea
             name="address"
-            value={customer.address}
+            value={customerDetails.address}
             onChange={handleChange}
             placeholder="House number, street, area..."
             required
@@ -211,10 +342,19 @@ function Checkout({ cart, setCart, onBack }) {
           <input
             type="text"
             name="city"
-            value={customer.city}
+            value={customerDetails.city}
             onChange={handleChange}
             placeholder="Enter your city"
             required
+          />
+
+          <label>Postal Code</label>
+          <input
+            type="text"
+            name="postalCode"
+            value={customerDetails.postalCode}
+            onChange={handleChange}
+            placeholder="Enter postal code"
           />
 
           <h3>Payment Method</h3>
@@ -249,7 +389,7 @@ function Checkout({ cart, setCart, onBack }) {
             </div>
           ))}
 
-          {/* COUPON */}
+          {/* Coupon Section */}
           <div className="coupon-box">
             <h4>Have a Discount Code?</h4>
 
@@ -312,7 +452,9 @@ function Checkout({ cart, setCart, onBack }) {
           <p className="shipping-note">
             {shipping === 0
               ? "You have unlocked free shipping!"
-              : `Add Rs. ${(5000 - subtotal).toLocaleString("en-PK")} more for free shipping.`}
+              : `Add Rs. ${(5000 - subtotal).toLocaleString(
+                  "en-PK",
+                )} more for free shipping.`}
           </p>
 
           <button type="button" onClick={onBack} className="back-shopping">

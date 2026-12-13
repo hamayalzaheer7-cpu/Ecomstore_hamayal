@@ -2,24 +2,64 @@ import { createContext, useContext, useEffect, useState } from "react";
 
 const CartContext = createContext();
 
+// Current customer ki wishlist load karo
+const getCustomerWishlist = () => {
+  const customer = JSON.parse(
+    localStorage.getItem("elan-customer-login") || "{}",
+  );
+
+  if (!customer.id) return [];
+
+  const allWishlists = JSON.parse(
+    localStorage.getItem("elan-wishlists") || "{}",
+  );
+
+  return allWishlists[customer.id] || [];
+};
+
 export function CartProvider({ children }) {
+  // Cart same rahega
   const [cart, setCart] = useState(() => {
     const saved = localStorage.getItem("elan-cart");
     return saved ? JSON.parse(saved) : [];
   });
 
-  const [wishlist, setWishlist] = useState(() => {
-    const saved = localStorage.getItem("elan-wishlist");
-    return saved ? JSON.parse(saved) : [];
-  });
+  // Customer-wise wishlist
+  const [wishlist, setWishlist] = useState(getCustomerWishlist);
 
-  // Save data automatically
+  // Login/logout par wishlist update karo
+  useEffect(() => {
+    const updateWishlist = () => {
+      setWishlist(getCustomerWishlist());
+    };
+
+    window.addEventListener("customer-login-updated", updateWishlist);
+
+    return () => {
+      window.removeEventListener("customer-login-updated", updateWishlist);
+    };
+  }, []);
+
+  // Save cart
   useEffect(() => {
     localStorage.setItem("elan-cart", JSON.stringify(cart));
   }, [cart]);
 
+  // Save current customer's wishlist
   useEffect(() => {
-    localStorage.setItem("elan-wishlist", JSON.stringify(wishlist));
+    const customer = JSON.parse(
+      localStorage.getItem("elan-customer-login") || "{}",
+    );
+
+    if (!customer.id) return;
+
+    const allWishlists = JSON.parse(
+      localStorage.getItem("elan-wishlists") || "{}",
+    );
+
+    allWishlists[customer.id] = wishlist;
+
+    localStorage.setItem("elan-wishlists", JSON.stringify(allWishlists));
   }, [wishlist]);
 
   // Add product to cart
@@ -39,7 +79,7 @@ export function CartProvider({ children }) {
     });
   };
 
-  // Update quantity using product ID
+  // Update quantity
   const updateQuantity = (productId, quantity) => {
     if (quantity < 1) return;
 
@@ -50,7 +90,7 @@ export function CartProvider({ children }) {
     );
   };
 
-  // Compatibility with the previous Home.jsx code
+  // Previous Home.jsx compatibility
   const changeQuantity = (productName, change) => {
     setCart((previousCart) =>
       previousCart
@@ -63,7 +103,7 @@ export function CartProvider({ children }) {
     );
   };
 
-  // Remove product from cart using ID or name
+  // Remove cart product
   const removeFromCart = (productIdentifier) => {
     setCart((previousCart) =>
       previousCart.filter(

@@ -86,6 +86,7 @@ function AdminDashboard() {
         </div>
 
         <div className="admin-quick-grid">
+          {/* MANAGE PRODUCTS */}
           <Link to="/admin/products" className="admin-quick-card">
             <Package size={25} />
             <h3>Manage Products</h3>
@@ -93,6 +94,7 @@ function AdminDashboard() {
             <span>Open Products →</span>
           </Link>
 
+          {/* EDIT HOMEPAGE */}
           <Link to="/admin/homepage" className="admin-quick-card">
             <Image size={25} />
             <h3>Edit Homepage</h3>
@@ -100,6 +102,7 @@ function AdminDashboard() {
             <span>Open Homepage Editor →</span>
           </Link>
 
+          {/* MANAGE ORDERS */}
           <Link to="/admin/orders" className="admin-quick-card">
             <ShoppingBag size={25} />
             <h3>Manage Orders</h3>
@@ -107,12 +110,13 @@ function AdminDashboard() {
             <span>Open Orders →</span>
           </Link>
 
-          <div className="admin-quick-card admin-quick-disabled">
+          {/* DISCOUNTS - NOW CLICKABLE */}
+          <Link to="/admin/discounts" className="admin-quick-card">
             <Tag size={25} />
             <h3>Discounts</h3>
             <p>Create discount codes and promotional offers.</p>
-            <span>Coming soon</span>
-          </div>
+            <span>Open Discounts →</span>
+          </Link>
         </div>
       </section>
 
