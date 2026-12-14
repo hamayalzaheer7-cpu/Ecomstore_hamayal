@@ -1,4 +1,4 @@
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import { useState } from "react";
 import { useCart } from "../Components/CartContext";
 
@@ -58,6 +58,9 @@ const defaultProducts = [
 
 function ProductDetails() {
   const { id } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+
   const { addToCart, wishlist, toggleWishlist } = useCart();
 
   const savedProducts = JSON.parse(
@@ -108,7 +111,6 @@ function ProductDetails() {
         ).toFixed(1)
       : product.rating || 5;
 
-  // Product size options
   const productSizes =
     product.sizes ||
     (product.category === "Clothing"
@@ -117,8 +119,24 @@ function ProductDetails() {
         ? ["36", "37", "38", "39", "40", "41"]
         : []);
 
-  // Add to Cart
+  // Add product to cart after checking customer login
   const handleAddToCart = () => {
+    const customer = JSON.parse(
+      localStorage.getItem("elan-customer-login") || "null",
+    );
+
+    // Check customer login
+    if (!customer?.id) {
+      alert("Please login first, then you can add products to your cart.");
+
+      navigate("/customer-login", {
+        state: { from: location.pathname },
+      });
+
+      return;
+    }
+
+    // Check product size
     if (productSizes.length > 0 && !selectedSize) {
       alert("Please select a size first.");
       return;
@@ -129,14 +147,15 @@ function ProductDetails() {
       selectedSize: selectedSize || "",
     };
 
+    // Add product according to selected quantity
     for (let i = 0; i < quantity; i++) {
       addToCart(cartProduct);
     }
 
-    alert("Product added to cart!");
+    alert("Product added to cart successfully!");
   };
 
-  // Submit Review
+  // Submit customer review
   const handleReviewSubmit = (e) => {
     e.preventDefault();
 
@@ -200,7 +219,6 @@ function ProductDetails() {
               {product.description || "A beautiful addition to your wardrobe."}
             </p>
 
-            {/* PRODUCT DETAILS */}
             <div className="product-extra-details">
               <h3>Product Description</h3>
 
@@ -210,7 +228,6 @@ function ProductDetails() {
               </p>
             </div>
 
-            {/* PRODUCT HIGHLIGHTS */}
             <div className="product-highlights">
               <h3>Product Highlights</h3>
 
@@ -227,7 +244,6 @@ function ProductDetails() {
               </ul>
             </div>
 
-            {/* SIZE SELECTION */}
             {productSizes.length > 0 && (
               <div className="product-size-section">
                 <h3>Select Size</h3>
@@ -247,29 +263,37 @@ function ProductDetails() {
               </div>
             )}
 
-            {/* QUANTITY */}
             <div className="quantity-controls">
-              <button onClick={() => setQuantity(Math.max(1, quantity - 1))}>
+              <button
+                type="button"
+                onClick={() => setQuantity(Math.max(1, quantity - 1))}
+              >
                 −
               </button>
 
               <span>{quantity}</span>
 
-              <button onClick={() => setQuantity(quantity + 1)}>+</button>
+              <button type="button" onClick={() => setQuantity(quantity + 1)}>
+                +
+              </button>
             </div>
 
-            <button className="add-cart-btn" onClick={handleAddToCart}>
+            <button
+              type="button"
+              className="add-cart-btn"
+              onClick={handleAddToCart}
+            >
               Add to Cart
             </button>
 
             <button
+              type="button"
               className="details-wishlist-btn"
               onClick={() => toggleWishlist(product)}
             >
               {isWishlisted ? "♥ Added to Wishlist" : "♡ Add to Wishlist"}
             </button>
 
-            {/* SHIPPING INFORMATION */}
             <div className="product-shipping-info">
               <h4>Shipping & Returns</h4>
               <p>✓ Cash on Delivery Available</p>
@@ -280,7 +304,6 @@ function ProductDetails() {
         </div>
       </section>
 
-      {/* CUSTOMER REVIEWS */}
       <section className="reviews-section">
         <div className="section-heading">
           <p>WHAT CUSTOMERS SAY</p>

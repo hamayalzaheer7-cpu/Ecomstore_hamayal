@@ -13,6 +13,10 @@ import {
   LogOut,
 } from "lucide-react";
 
+// Firebase import
+import { signOut } from "firebase/auth";
+import { auth } from "../Config/firebase";
+
 function CustomerLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
@@ -43,9 +47,20 @@ function CustomerLayout() {
     { name: "Settings", path: "/customer-dashboard/settings", icon: Settings },
   ];
 
-  const handleLogout = () => {
-    localStorage.removeItem("elan-customer-login");
-    navigate("/", { replace: true });
+  // Firebase Logout
+  const handleLogout = async () => {
+    try {
+      await signOut(auth);
+
+      localStorage.removeItem("elan-customer-login");
+
+      window.dispatchEvent(new Event("customer-login-updated"));
+
+      navigate("/", { replace: true });
+    } catch (error) {
+      console.log("Logout Error:", error);
+      alert("Logout failed. Please try again.");
+    }
   };
 
   return (

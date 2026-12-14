@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
 
 function getCustomerInfo() {
   const loggedInCustomer = JSON.parse(
@@ -41,9 +42,34 @@ function getCustomerInfo() {
 }
 
 function Checkout({ cart, setCart, onBack }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  // Check customer login
+  const [isLoggedIn] = useState(() => {
+    const customer = JSON.parse(
+      localStorage.getItem("elan-customer-login") || "null",
+    );
+
+    return Boolean(customer?.id);
+  });
+
+  // Login required for checkout
+  useEffect(() => {
+    if (!isLoggedIn) {
+      alert("Please login before proceeding to checkout.");
+
+      navigate("/customer-login", {
+        state: { from: location.pathname },
+        replace: true,
+      });
+    }
+  }, [isLoggedIn, navigate, location.pathname]);
+
   const [initialData] = useState(getCustomerInfo);
 
   const [savedAddresses] = useState(initialData.addresses);
+
   const [selectedAddressId, setSelectedAddressId] = useState(
     initialData.selectedAddressId,
   );
@@ -58,7 +84,7 @@ function Checkout({ cart, setCart, onBack }) {
   const [orderNumber, setOrderNumber] = useState("");
 
   const subtotal = cart.reduce(
-    (total, item) => total + item.price * item.quantity,
+    (total, item) => total + Number(item.price) * Number(item.quantity),
     0,
   );
 
@@ -75,7 +101,7 @@ function Checkout({ cart, setCart, onBack }) {
 
   const total = subtotal - discountAmount + shipping;
 
-  // Customer details update karo
+  // Customer details update
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -84,14 +110,12 @@ function Checkout({ cart, setCart, onBack }) {
       [name]: value,
     }));
 
-    // Agar customer manually address change kare
-    // toh saved address selection remove kar do
     if (["name", "phone", "address", "city", "postalCode"].includes(name)) {
       setSelectedAddressId("");
     }
   };
 
-  // Saved address select karo
+  // Saved address select
   const handleAddressSelect = (e) => {
     const addressId = e.target.value;
 
@@ -123,7 +147,7 @@ function Checkout({ cart, setCart, onBack }) {
     return `${year}-${month}-${day}`;
   };
 
-  // Coupon apply karo
+  // Apply coupon
   const applyCoupon = () => {
     const code = couponCode.trim().toUpperCase();
 
@@ -134,7 +158,9 @@ function Checkout({ cart, setCart, onBack }) {
 
     const coupons = JSON.parse(localStorage.getItem("elan-discounts") || "[]");
 
-    const coupon = coupons.find((item) => item.code.toUpperCase() === code);
+    const coupon = coupons.find(
+      (item) => String(item.code).toUpperCase() === code,
+    );
 
     if (!coupon) {
       setCouponMessage("Invalid coupon code.");
@@ -178,18 +204,41 @@ function Checkout({ cart, setCart, onBack }) {
     setCouponMessage("Coupon applied successfully!");
   };
 
-  // Coupon remove karo
+  // Remove coupon
   const removeCoupon = () => {
     setAppliedCoupon(null);
     setCouponCode("");
     setCouponMessage("Coupon removed.");
   };
 
-  // Order place karo
+  // Place order
   const handleSubmit = (e) => {
     e.preventDefault();
 
-    if (cart.length === 0) return;
+    // Login dobara verify karo
+    const loggedInCustomer = JSON.parse(
+      localStorage.getItem("elan-customer-login") || "null",
+    );
+
+    if (!loggedInCustomer?.id) {
+      alert("Please login before placing an order.");
+
+      navigate("/customer-login", {
+        state: { from: location.pathname },
+      });
+
+      return;
+    }
+
+    if (cart.length === 0) {
+      alert("Your cart is empty.");
+      return;
+    }
+
+    if (!customerDetails.name.trim()) {
+      alert("Please enter your full name.");
+      return;
+    }
 
     const orderId = "ELAN" + Date.now().toString().slice(-6);
 
@@ -197,24 +246,22 @@ function Checkout({ cart, setCart, onBack }) {
       id: orderId,
       orderId,
 
-      // Customer details
-      customerId: customerDetails.id,
+      customerId: loggedInCustomer.id,
       customerName: customerDetails.name,
-      customerEmail: customerDetails.email,
+      customerEmail: loggedInCustomer.email,
       customerPhone: customerDetails.phone,
-      email: customerDetails.email,
+      email: loggedInCustomer.email,
 
       customer: {
-        id: customerDetails.id,
+        id: loggedInCustomer.id,
         name: customerDetails.name,
-        email: customerDetails.email,
+        email: loggedInCustomer.email,
         phone: customerDetails.phone,
         address: customerDetails.address,
         city: customerDetails.city,
         postalCode: customerDetails.postalCode,
       },
 
-      // Delivery address details
       deliveryAddress: {
         fullName: customerDetails.name,
         phone: customerDetails.phone,
@@ -225,13 +272,14 @@ function Checkout({ cart, setCart, onBack }) {
 
       savedAddressId: selectedAddressId || null,
 
-      // Products and payment details
       products: cart.map((item) => ({ ...item })),
+
       subtotal,
       shipping,
       discountCode: appliedCoupon ? appliedCoupon.code : "",
       discountAmount,
       total,
+
       paymentMethod: "Cash on Delivery",
       orderDate: new Date().toLocaleString(),
       status: "Pending",
@@ -248,6 +296,11 @@ function Checkout({ cart, setCart, onBack }) {
     setCart([]);
     setOrderPlaced(true);
   };
+
+  // Guest customer ko checkout display na karo
+  if (!isLoggedIn) {
+    return null;
+  }
 
   // Order success screen
   if (orderPlaced) {
@@ -280,7 +333,6 @@ function Checkout({ cart, setCart, onBack }) {
         <form className="checkout-form" onSubmit={handleSubmit}>
           <h3>Delivery Information</h3>
 
-          {/* Saved Addresses */}
           {savedAddresses.length > 0 && (
             <div className="saved-address-select">
               <label>Select Saved Address</label>
@@ -376,10 +428,16 @@ function Checkout({ cart, setCart, onBack }) {
         <div className="checkout-summary">
           <h3>Order Summary</h3>
 
-          {cart.map((item) => (
-            <div className="checkout-item" key={item.id}>
+          {cart.map((item, index) => (
+            <div
+              className="checkout-item"
+              key={`${item.id}-${item.selectedSize || ""}-${index}`}
+            >
               <div>
                 <h4>{item.name}</h4>
+
+                {item.selectedSize && <p>Size: {item.selectedSize}</p>}
+
                 <p>Quantity: {item.quantity}</p>
               </div>
 
@@ -389,7 +447,6 @@ function Checkout({ cart, setCart, onBack }) {
             </div>
           ))}
 
-          {/* Coupon Section */}
           <div className="coupon-box">
             <h4>Have a Discount Code?</h4>
 
@@ -437,6 +494,7 @@ function Checkout({ cart, setCart, onBack }) {
 
           <div className="summary-line">
             <span>Shipping</span>
+
             <span>
               {shipping === 0
                 ? "FREE"
@@ -446,6 +504,7 @@ function Checkout({ cart, setCart, onBack }) {
 
           <div className="summary-total">
             <strong>Total</strong>
+
             <strong>Rs. {total.toLocaleString("en-PK")}</strong>
           </div>
 
