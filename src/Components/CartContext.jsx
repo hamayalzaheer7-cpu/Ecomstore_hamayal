@@ -2,74 +2,101 @@ import { createContext, useContext, useEffect, useState } from "react";
 
 const CartContext = createContext();
 
-// Current customer ki wishlist load karo
-const getCustomerWishlist = () => {
-  const customer = JSON.parse(
-    localStorage.getItem("elan-customer-login") || "{}",
-  );
+// Current logged-in customer
+const getCurrentCustomer = () => {
+  return JSON.parse(localStorage.getItem("elan-customer-login") || "{}");
+};
 
-  if (!customer.id) return [];
+// Customer-wise cart load karo
+const getCustomerCart = (customerId) => {
+  if (!customerId) return [];
+
+  const allCarts = JSON.parse(localStorage.getItem("elan-carts") || "{}");
+
+  return allCarts[customerId] || [];
+};
+
+// Customer-wise wishlist load karo
+const getCustomerWishlist = (customerId) => {
+  if (!customerId) return [];
 
   const allWishlists = JSON.parse(
     localStorage.getItem("elan-wishlists") || "{}",
   );
 
-  return allWishlists[customer.id] || [];
+  return allWishlists[customerId] || [];
 };
 
 export function CartProvider({ children }) {
-  // Cart same rahega
-  const [cart, setCart] = useState(() => {
-    const saved = localStorage.getItem("elan-cart");
-    return saved ? JSON.parse(saved) : [];
-  });
+  const [activeCustomerId, setActiveCustomerId] = useState(
+    () => getCurrentCustomer().id || null,
+  );
 
-  // Customer-wise wishlist
-  const [wishlist, setWishlist] = useState(getCustomerWishlist);
+  // Current customer ka cart
+  const [cart, setCart] = useState(() =>
+    getCustomerCart(getCurrentCustomer().id),
+  );
 
-  // Login/logout par wishlist update karo
+  // Current customer ki wishlist
+  const [wishlist, setWishlist] = useState(() =>
+    getCustomerWishlist(getCurrentCustomer().id),
+  );
+
+  // Login/logout par customer ka apna data load karo
   useEffect(() => {
-    const updateWishlist = () => {
-      setWishlist(getCustomerWishlist());
+    const updateCustomerData = () => {
+      const customer = getCurrentCustomer();
+      const customerId = customer.id || null;
+
+      setActiveCustomerId(customerId);
+      setCart(getCustomerCart(customerId));
+      setWishlist(getCustomerWishlist(customerId));
     };
 
-    window.addEventListener("customer-login-updated", updateWishlist);
+    window.addEventListener("customer-login-updated", updateCustomerData);
 
     return () => {
-      window.removeEventListener("customer-login-updated", updateWishlist);
+      window.removeEventListener("customer-login-updated", updateCustomerData);
     };
   }, []);
 
-  // Save cart
+  // Current customer's cart save karo
   useEffect(() => {
-    localStorage.setItem("elan-cart", JSON.stringify(cart));
-  }, [cart]);
+    if (!activeCustomerId) return;
 
-  // Save current customer's wishlist
+    const allCarts = JSON.parse(localStorage.getItem("elan-carts") || "{}");
+
+    allCarts[activeCustomerId] = cart;
+
+    localStorage.setItem("elan-carts", JSON.stringify(allCarts));
+  }, [cart, activeCustomerId]);
+
+  // Current customer's wishlist save karo
   useEffect(() => {
-    const customer = JSON.parse(
-      localStorage.getItem("elan-customer-login") || "{}",
-    );
-
-    if (!customer.id) return;
+    if (!activeCustomerId) return;
 
     const allWishlists = JSON.parse(
       localStorage.getItem("elan-wishlists") || "{}",
     );
 
-    allWishlists[customer.id] = wishlist;
+    allWishlists[activeCustomerId] = wishlist;
 
     localStorage.setItem("elan-wishlists", JSON.stringify(allWishlists));
-  }, [wishlist]);
+  }, [wishlist, activeCustomerId]);
 
   // Add product to cart
   const addToCart = (product) => {
     setCart((previousCart) => {
-      const existing = previousCart.find((item) => item.id === product.id);
+      const existing = previousCart.find(
+        (item) =>
+          String(item.id) === String(product.id) &&
+          (item.selectedSize || "") === (product.selectedSize || ""),
+      );
 
       if (existing) {
         return previousCart.map((item) =>
-          item.id === product.id
+          String(item.id) === String(product.id) &&
+          (item.selectedSize || "") === (product.selectedSize || "")
             ? { ...item, quantity: item.quantity + 1 }
             : item,
         );

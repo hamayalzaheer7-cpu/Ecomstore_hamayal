@@ -104,10 +104,6 @@ function CustomerSignup() {
         {error && <p className="admin-login-error">{error}</p>}
 
         <button type="submit">Create Account</button>
-
-        <p>
-          Already have an account? <Link to="/customer-login">Login</Link>
-        </p>
       </form>
 
       <Link to="/" className="back-home">
