@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 
-import { signInWithEmailAndPassword } from "firebase/auth";
+import { signInWithEmailAndPassword, signOut } from "firebase/auth";
+
 import { doc, getDoc } from "firebase/firestore";
 
 import { auth, db } from "../Config/firebase";
@@ -22,7 +23,7 @@ function CustomerLogin() {
     setLoading(true);
 
     try {
-      // Firebase se customer login
+      // 1. Login customer through Firebase Authentication
       const userCredential = await signInWithEmailAndPassword(
         auth,
         email.trim().toLowerCase(),
@@ -31,32 +32,58 @@ function CustomerLogin() {
 
       const user = userCredential.user;
 
-      // Firestore se customer information get karo
-      const customerRef = doc(db, "customers", user.uid);
-      const customerSnap = await getDoc(customerRef);
+      // 2. Get user information from common users collection
+      const userRef = doc(db, "users", user.uid);
+      const userSnap = await getDoc(userRef);
 
-      const customerData = customerSnap.exists() ? customerSnap.data() : {};
+      // 3. Check whether user document exists
+      if (!userSnap.exists()) {
+        await signOut(auth);
+        setError(
+          "Your account profile has not been migrated to the users collection yet.",
+        );
+        return;
+      }
 
-      // Customer information
+      const userData = userSnap.data();
+
+      // 4. Check customer role
+      if (userData.role !== "customer") {
+        await signOut(auth);
+        setError("You are not authorized to access the customer account.");
+        return;
+      }
+
+      // 5. Save customer information
       const customer = {
         id: user.uid,
-        name: customerData.name || user.displayName || "",
+        name: userData.name || user.displayName || "",
         email: user.email,
-        phone: customerData.phone || "",
+        phone: userData.phone || "",
+        role: userData.role,
       };
 
-      // Login information save karo
+      // 6. Save login information in LocalStorage
       localStorage.setItem("elan-customer-login", JSON.stringify(customer));
 
-      // Navbar aur CartContext update karo
+      // 7. Update Navbar and CartContext
       window.dispatchEvent(new Event("customer-login-updated"));
 
-      // Previous page par redirect karo
+      // 8. Redirect to customer dashboard
       const destination = location.state?.from || "/customer-dashboard";
 
       navigate(destination, { replace: true });
     } catch (error) {
       console.log("Login Error:", error.code, error.message);
+
+      // Logout if authentication succeeded but profile loading failed
+      if (auth.currentUser) {
+        try {
+          await signOut(auth);
+        } catch (logoutError) {
+          console.log("Session cleanup error:", logoutError);
+        }
+      }
 
       if (
         error.code === "auth/invalid-credential" ||
@@ -70,6 +97,8 @@ function CustomerLogin() {
         setError("This account has been disabled.");
       } else if (error.code === "auth/too-many-requests") {
         setError("Too many attempts. Please try again later.");
+      } else if (error.code === "permission-denied") {
+        setError("Database permission denied. Check Firebase Rules.");
       } else {
         setError("Login failed. Please try again.");
       }

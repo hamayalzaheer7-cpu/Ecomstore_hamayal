@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 
 import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
+
 import { doc, setDoc, serverTimestamp } from "firebase/firestore";
 
 import { auth, db } from "../Config/firebase";
@@ -24,7 +25,7 @@ function CustomerSignup() {
     setLoading(true);
 
     try {
-      // Create customer account in Firebase Authentication
+      // 1. Create customer account in Firebase Authentication
       const userCredential = await createUserWithEmailAndPassword(
         auth,
         email.trim().toLowerCase(),
@@ -33,22 +34,23 @@ function CustomerSignup() {
 
       const user = userCredential.user;
 
-      // Save customer name in Firebase Authentication profile
+      // 2. Save customer name in Firebase Authentication profile
       await updateProfile(user, {
         displayName: name.trim(),
       });
 
-      // Save additional customer details in Firestore
-      await setDoc(doc(db, "customers", user.uid), {
+      // 3. Save customer details in common users collection
+      await setDoc(doc(db, "users", user.uid), {
         uid: user.uid,
         name: name.trim(),
         email: user.email,
         phone: phone.trim(),
         address: "",
+        role: "customer",
         createdAt: serverTimestamp(),
       });
 
-      // Automatically login after signup
+      // 4. Automatically login after signup
       localStorage.setItem(
         "elan-customer-login",
         JSON.stringify({
@@ -56,13 +58,14 @@ function CustomerSignup() {
           name: name.trim(),
           email: user.email,
           phone: phone.trim(),
+          role: "customer",
         }),
       );
 
-      // Update Navbar and CartContext
+      // 5. Update Navbar and CartContext
       window.dispatchEvent(new Event("customer-login-updated"));
 
-      // Redirect to previous page
+      // 6. Redirect to previous page
       const destination = location.state?.from || "/customer-dashboard";
 
       navigate(destination, { replace: true });

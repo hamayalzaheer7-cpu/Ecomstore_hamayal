@@ -1,4 +1,10 @@
+import { useEffect, useState } from "react";
 import { Routes, Route, useLocation, Navigate, Outlet } from "react-router-dom";
+
+// Firebase
+import { onAuthStateChanged } from "firebase/auth";
+import { doc, getDoc } from "firebase/firestore";
+import { auth, db } from "./Config/firebase";
 
 import Announcement from "./Components/Announcement";
 import Navbar from "./Components/Navbar";
@@ -40,23 +46,88 @@ import AdminDiscounts from "./pages/AdminDiscounts";
 import AdminReviews from "./pages/AdminReviews";
 import AdminSettings from "./pages/AdminSettings";
 
-// ADMIN PROTECTION
-function ProtectedAdmin() {
-  const isLoggedIn = localStorage.getItem("elan-admin-login");
+// COMMON PROTECTED ROUTE
+function ProtectedRoute({ requiredRole }) {
+  const [access, setAccess] = useState("checking");
 
-  return isLoggedIn ? <Outlet /> : <Navigate to="/admin-login" replace />;
-}
+  useEffect(() => {
+    let active = true;
+    let latestCheck = 0;
 
-// CUSTOMER PROTECTION
-function ProtectedCustomer() {
-  const customer = localStorage.getItem("elan-customer-login");
+    // Check Firebase login status
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      const checkId = ++latestCheck;
 
-  return customer ? <Outlet /> : <Navigate to="/customer-login" replace />;
+      // User is not logged in
+      if (!user) {
+        if (active) {
+          setAccess("unauthenticated");
+        }
+        return;
+      }
+
+      try {
+        // Get user document from common users collection
+        const userRef = doc(db, "users", user.uid);
+        const userSnap = await getDoc(userRef);
+
+        const userData = userSnap.exists() ? userSnap.data() : null;
+
+        // Check user role
+        const userRole = userData?.role;
+
+        if (active && checkId === latestCheck) {
+          setAccess(userRole === requiredRole ? "allowed" : "denied");
+        }
+      } catch (error) {
+        console.log("Route Protection Error:", error);
+
+        if (active && checkId === latestCheck) {
+          setAccess("error");
+        }
+      }
+    });
+
+    // Stop Firebase listener when component unmounts
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [requiredRole]);
+
+  // Wait until Firebase checks the user
+  if (access === "checking") {
+    return (
+      <div style={{ padding: "40px", textAlign: "center" }}>
+        Checking account...
+      </div>
+    );
+  }
+
+  // Show message if database access fails
+  if (access === "error") {
+    return (
+      <div style={{ padding: "40px", textAlign: "center" }}>
+        Unable to verify your account. Please refresh the page.
+      </div>
+    );
+  }
+
+  // Redirect if user is not authorized
+  if (access !== "allowed") {
+    const loginPage =
+      requiredRole === "admin" ? "/admin-login" : "/customer-login";
+
+    return <Navigate to={loginPage} replace />;
+  }
+
+  return <Outlet />;
 }
 
 function App() {
   const location = useLocation();
 
+  // Admin and customer authentication pages
   const isAdmin =
     location.pathname.startsWith("/admin") ||
     location.pathname === "/admin-login";
@@ -75,10 +146,11 @@ function App() {
       <Routes>
         {/* CUSTOMER LOGIN & SIGNUP */}
         <Route path="/customer-login" element={<CustomerLogin />} />
+
         <Route path="/customer-signup" element={<CustomerSignup />} />
 
         {/* CUSTOMER DASHBOARD */}
-        <Route element={<ProtectedCustomer />}>
+        <Route element={<ProtectedRoute requiredRole="customer" />}>
           <Route path="/customer-dashboard" element={<CustomerLayout />}>
             <Route index element={<CustomerDashboard />} />
             <Route path="profile" element={<CustomerProfile />} />
@@ -104,7 +176,7 @@ function App() {
         <Route path="/admin-login" element={<AdminLogin />} />
 
         {/* ADMIN DASHBOARD */}
-        <Route element={<ProtectedAdmin />}>
+        <Route element={<ProtectedRoute requiredRole="admin" />}>
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<AdminDashboard />} />
             <Route path="products" element={<AdminProducts />} />
