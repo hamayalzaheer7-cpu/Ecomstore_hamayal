@@ -1,176 +1,9 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useCart } from "../Components/CartContext";
 
-const defaultProducts = [
-  // CLOTHING
-  {
-    id: 1,
-    name: "Classic Outfit",
-    category: "Clothing",
-    price: 3500,
-    image: "/images/clothing1.jpg",
-    rating: 4.8,
-    tag: "NEW",
-    description: "A timeless outfit designed for effortless everyday elegance.",
-  },
-  {
-    id: 2,
-    name: "Elegant Summer Dress",
-    category: "Clothing",
-    price: 4200,
-    image: "/images/clothing2.jpg",
-    rating: 4.7,
-    tag: "TRENDING",
-    description: "A beautiful summer dress for a fresh and elegant look.",
-  },
-  {
-    id: 3,
-    name: "Casual Co-Ord Set",
-    category: "Clothing",
-    price: 4800,
-    image: "/images/clothing3.jpg",
-    rating: 4.9,
-    tag: "NEW",
-    description: "A comfortable co-ord set for everyday styling.",
-  },
-  {
-    id: 4,
-    name: "Premium Abaya",
-    category: "Clothing",
-    price: 5500,
-    image: "/images/clothing1.jpg",
-    rating: 4.8,
-    tag: "",
-    description: "A graceful abaya with a timeless design.",
-  },
-
-  // BAGS
-  {
-    id: 5,
-    name: "Elegant Handbag",
-    category: "Bags",
-    price: 2800,
-    image: "/images/bag.jpg",
-    rating: 4.5,
-    tag: "NEW",
-    description: "An elegant handbag that adds a refined touch to your look.",
-  },
-  {
-    id: 6,
-    name: "Classic Shoulder Bag",
-    category: "Bags",
-    price: 3200,
-    image: "/images/bag2.jpg",
-    rating: 4.7,
-    tag: "",
-    description: "A stylish shoulder bag for everyday use.",
-  },
-  {
-    id: 7,
-    name: "Mini Crossbody Bag",
-    category: "Bags",
-    price: 2500,
-    image: "/images/bag3.jpg",
-    rating: 4.6,
-    tag: "TRENDING",
-    description: "A compact crossbody bag for effortless styling.",
-  },
-  {
-    id: 8,
-    name: "Luxury Tote Bag",
-    category: "Bags",
-    price: 3900,
-    image: "/images/bag4.jpg",
-    rating: 4.9,
-    tag: "",
-    description: "A spacious tote bag with a premium finish.",
-  },
-
-  // SHOES
-  {
-    id: 9,
-    name: "Modern Shoes",
-    category: "Shoes",
-    price: 4200,
-    image: "/images/shoes.jpg",
-    rating: 4.9,
-    tag: "TRENDING",
-    description: "Comfortable and stylish shoes for every occasion.",
-  },
-  {
-    id: 10,
-    name: "Classic Sneakers",
-    category: "Shoes",
-    price: 3800,
-    image: "/images/shoe2.jpg",
-    rating: 4.8,
-    tag: "NEW",
-    description: "Classic sneakers for a comfortable everyday look.",
-  },
-  {
-    id: 11,
-    name: "Elegant Heels",
-    category: "Shoes",
-    price: 4500,
-    image: "/images/shoe3.jpg",
-    rating: 4.7,
-    tag: "",
-    description: "Elegant heels for special occasions.",
-  },
-  {
-    id: 12,
-    name: "Everyday Flats",
-    category: "Shoes",
-    price: 2900,
-    image: "/images/shoe4.jpg",
-    rating: 4.6,
-    tag: "",
-    description: "Lightweight flats for everyday comfort.",
-  },
-
-  // ACCESSORIES
-  {
-    id: 13,
-    name: "Luxury Watch",
-    category: "Accessories",
-    price: 3000,
-    image: "/images/watch.jpg",
-    rating: 4.6,
-    tag: "",
-    description: "A sophisticated watch made to complete your style.",
-  },
-  {
-    id: 14,
-    name: "Elegant Necklace",
-    category: "Accessories",
-    price: 1800,
-    image: "/images/necklace.jpg",
-    rating: 4.8,
-    tag: "NEW",
-    description: "A delicate necklace for an elegant finishing touch.",
-  },
-  {
-    id: 15,
-    name: "Classic Sunglasses",
-    category: "Accessories",
-    price: 2200,
-    image: "/images/sunglasses.jpg",
-    rating: 4.7,
-    tag: "TRENDING",
-    description: "Stylish sunglasses for a modern look.",
-  },
-  {
-    id: 16,
-    name: "Minimal Bracelet",
-    category: "Accessories",
-    price: 1500,
-    image: "/images/bracelet.jpg",
-    rating: 4.5,
-    tag: "",
-    description: "A minimal bracelet for everyday elegance.",
-  },
-];
+import { collection, onSnapshot } from "firebase/firestore";
+import { db } from "../Config/firebase";
 
 function NewArrivals() {
   const navigate = useNavigate();
@@ -178,40 +11,11 @@ function NewArrivals() {
 
   const { wishlist, addToCart, toggleWishlist } = useCart();
 
-  const [products] = useState(() => {
-    const savedProducts = JSON.parse(
-      localStorage.getItem("elan-products") || "[]",
-    );
+  const [products, setProducts] = useState([]);
+  const [reviews, setReviews] = useState([]);
 
-    const initialized = localStorage.getItem("elan-products-initialized");
-
-    if (initialized) {
-      return savedProducts;
-    }
-
-    const mergedProducts = [...defaultProducts];
-
-    savedProducts.forEach((saved) => {
-      const index = mergedProducts.findIndex(
-        (product) => String(product.id) === String(saved.id),
-      );
-
-      if (index !== -1) {
-        mergedProducts[index] = {
-          ...mergedProducts[index],
-          ...saved,
-        };
-      } else {
-        mergedProducts.push(saved);
-      }
-    });
-
-    localStorage.setItem("elan-products", JSON.stringify(mergedProducts));
-
-    localStorage.setItem("elan-products-initialized", "true");
-
-    return mergedProducts;
-  });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   const [selectedCategory, setSelectedCategory] = useState(
     searchParams.get("category") || "All",
@@ -221,8 +25,65 @@ function NewArrivals() {
   const [sortOrder, setSortOrder] = useState("default");
   const [selectedProduct, setSelectedProduct] = useState(null);
 
-  const reviews = JSON.parse(localStorage.getItem("elan-reviews") || "[]");
+  // Get products from Firebase in real time
+  useEffect(() => {
+    const productsRef = collection(db, "products");
 
+    const unsubscribe = onSnapshot(
+      productsRef,
+      (snapshot) => {
+        const firebaseProducts = snapshot.docs.map((item) => {
+          const data = item.data();
+
+          return {
+            ...data,
+            id: data.id ?? item.id,
+          };
+        });
+
+        setProducts(firebaseProducts);
+        setLoading(false);
+        setError("");
+      },
+      (firebaseError) => {
+        console.log("Products Fetch Error:", firebaseError);
+
+        setError(
+          firebaseError.code === "permission-denied"
+            ? "You do not have permission to view products."
+            : "Unable to load products. Please try again.",
+        );
+
+        setLoading(false);
+      },
+    );
+
+    return () => unsubscribe();
+  }, []);
+
+  // Get customer reviews from Firebase in real time
+  useEffect(() => {
+    const reviewsRef = collection(db, "reviews");
+
+    const unsubscribe = onSnapshot(
+      reviewsRef,
+      (snapshot) => {
+        const firebaseReviews = snapshot.docs.map((item) => ({
+          ...item.data(),
+          firestoreId: item.id,
+        }));
+
+        setReviews(firebaseReviews);
+      },
+      (firebaseError) => {
+        console.log("Reviews Fetch Error:", firebaseError);
+      },
+    );
+
+    return () => unsubscribe();
+  }, []);
+
+  // Calculate product rating using Firebase reviews
   const getProductRating = (product) => {
     const productReviews = reviews.filter(
       (review) => String(review.productId) === String(product.id),
@@ -246,20 +107,27 @@ function NewArrivals() {
     };
   };
 
+  // Search, category filter and sorting
   const filteredProducts = products
     .filter((product) => {
       const matchesCategory =
         selectedCategory === "All" || product.category === selectedCategory;
 
       const matchesSearch =
-        product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        product.category.toLowerCase().includes(searchTerm.toLowerCase());
+        product.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        product.category?.toLowerCase().includes(searchTerm.toLowerCase());
 
       return matchesCategory && matchesSearch;
     })
     .sort((a, b) => {
-      if (sortOrder === "low-high") return a.price - b.price;
-      if (sortOrder === "high-low") return b.price - a.price;
+      if (sortOrder === "low-high") {
+        return Number(a.price) - Number(b.price);
+      }
+
+      if (sortOrder === "high-low") {
+        return Number(b.price) - Number(a.price);
+      }
+
       return 0;
     });
 
@@ -304,7 +172,11 @@ function NewArrivals() {
         </div>
 
         <div className="product-grid">
-          {filteredProducts.length > 0 ? (
+          {loading ? (
+            <p className="no-products">Loading products...</p>
+          ) : error ? (
+            <p className="no-products">{error}</p>
+          ) : filteredProducts.length > 0 ? (
             filteredProducts.map((product) => {
               const isWishlisted = wishlist.some(
                 (item) => String(item.id) === String(product.id),
@@ -346,6 +218,7 @@ function NewArrivals() {
 
                     <div className="customer-rating">
                       <span>★ {productRating.average}</span>
+
                       <small>
                         ({productRating.count}{" "}
                         {productRating.count === 1 ? "Review" : "Reviews"})

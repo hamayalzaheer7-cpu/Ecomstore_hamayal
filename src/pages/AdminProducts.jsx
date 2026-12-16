@@ -1,5 +1,21 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  onSnapshot,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  writeBatch,
+  serverTimestamp,
+} from "firebase/firestore";
+
+import { db } from "../Config/firebase";
+
+// Default products
 const defaultProducts = [
   {
     id: 1,
@@ -36,11 +52,7 @@ const defaultProducts = [
 ];
 
 function AdminProducts() {
-  const [products, setProducts] = useState(() => {
-    const savedProducts = localStorage.getItem("elan-products");
-
-    return savedProducts ? JSON.parse(savedProducts) : defaultProducts;
-  });
+  const [products, setProducts] = useState([]);
 
   const [form, setForm] = useState({
     name: "",
@@ -51,13 +63,131 @@ function AdminProducts() {
   });
 
   const [editId, setEditId] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
-  const saveProducts = (updatedProducts) => {
-    setProducts(updatedProducts);
-    localStorage.setItem("elan-products", JSON.stringify(updatedProducts));
-  };
+  // Load products from Firebase
+  useEffect(() => {
+    let unsubscribe;
+    let active = true;
 
-  const handleSubmit = (e) => {
+    const loadProducts = async () => {
+      try {
+        const productsRef = collection(db, "products");
+
+        // Check whether products were already migrated
+        const migrationRef = doc(db, "appMetadata", "productsMigration");
+
+        const [productsSnapshot, migrationSnapshot] = await Promise.all([
+          getDocs(productsRef),
+          getDoc(migrationRef),
+        ]);
+
+        // One-time migration from old LocalStorage
+        if (!migrationSnapshot.exists()) {
+          if (productsSnapshot.empty) {
+            let oldProducts = [];
+
+            try {
+              oldProducts = JSON.parse(
+                localStorage.getItem("elan-products") || "[]",
+              );
+            } catch {
+              oldProducts = [];
+            }
+
+            const productsToImport =
+              Array.isArray(oldProducts) && oldProducts.length > 0
+                ? oldProducts
+                : defaultProducts;
+
+            const batch = writeBatch(db);
+
+            productsToImport.forEach((product, index) => {
+              const productId = Number(product.id) || Date.now() + index;
+
+              batch.set(doc(db, "products", String(productId)), {
+                ...product,
+                id: productId,
+                price: Number(product.price),
+              });
+            });
+
+            batch.set(migrationRef, {
+              completed: true,
+              source:
+                oldProducts.length > 0 ? "localStorage" : "defaultProducts",
+              completedAt: serverTimestamp(),
+            });
+
+            await batch.commit();
+          } else {
+            // Products already exist in Firestore
+            await setDoc(migrationRef, {
+              completed: true,
+              source: "existingFirestoreProducts",
+              completedAt: serverTimestamp(),
+            });
+          }
+        }
+
+        if (!active) return;
+
+        // Listen for real-time product updates
+        unsubscribe = onSnapshot(
+          productsRef,
+          (snapshot) => {
+            const loadedProducts = snapshot.docs.map((item) => {
+              const data = item.data();
+              const fallbackId = Number(item.id);
+
+              return {
+                ...data,
+                id:
+                  data.id ?? (Number.isNaN(fallbackId) ? item.id : fallbackId),
+              };
+            });
+
+            setProducts(loadedProducts);
+            setLoading(false);
+            setError("");
+          },
+          (error) => {
+            console.log("Products Listener Error:", error);
+
+            setError("Unable to load products from Firebase.");
+            setLoading(false);
+          },
+        );
+      } catch (error) {
+        console.log("Load Products Error:", error);
+
+        if (active) {
+          setError(
+            error.code === "permission-denied"
+              ? "Firebase permission denied. Check Firestore Rules."
+              : "Unable to connect to Firebase.",
+          );
+
+          setLoading(false);
+        }
+      }
+    };
+
+    loadProducts();
+
+    return () => {
+      active = false;
+
+      if (unsubscribe) {
+        unsubscribe();
+      }
+    };
+  }, []);
+
+  // Add or update product in Firebase
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!form.name.trim() || !form.price || !form.image.trim()) {
@@ -65,28 +195,53 @@ function AdminProducts() {
       return;
     }
 
-    const productData = {
-      ...form,
-      id: editId || Date.now(),
-      price: Number(form.price),
-    };
+    setSaving(true);
+    setError("");
 
-    let updatedProducts;
+    try {
+      const productId = editId ?? Date.now();
 
-    if (editId) {
-      updatedProducts = products.map((product) =>
-        product.id === editId ? productData : product,
+      const productData = {
+        id: productId,
+        name: form.name.trim(),
+        category: form.category,
+        price: Number(form.price),
+        image: form.image.trim(),
+        description: form.description.trim(),
+      };
+
+      const productRef = doc(db, "products", String(productId));
+
+      if (editId !== null) {
+        // Update existing product
+        await updateDoc(productRef, productData);
+
+        alert("Product updated successfully!");
+      } else {
+        // Add new product
+        await setDoc(productRef, {
+          ...productData,
+          createdAt: serverTimestamp(),
+        });
+
+        alert("Product added successfully!");
+      }
+
+      resetForm();
+    } catch (error) {
+      console.log("Save Product Error:", error);
+
+      setError(
+        error.code === "permission-denied"
+          ? "You do not have permission to save products."
+          : "Unable to save product. Please try again.",
       );
-    } else {
-      updatedProducts = [...products, productData];
+    } finally {
+      setSaving(false);
     }
-
-    saveProducts(updatedProducts);
-    resetForm();
-
-    alert(editId ? "Product updated!" : "Product added!");
   };
 
+  // Edit product
   const handleEdit = (product) => {
     setForm({
       name: product.name,
@@ -97,21 +252,37 @@ function AdminProducts() {
     });
 
     setEditId(product.id);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
   };
 
-  const handleDelete = (id) => {
+  // Delete product from Firebase
+  const handleDelete = async (id) => {
     const confirmDelete = window.confirm(
       "Are you sure you want to delete this product?",
     );
 
     if (!confirmDelete) return;
 
-    const updatedProducts = products.filter((product) => product.id !== id);
+    try {
+      await deleteDoc(doc(db, "products", String(id)));
 
-    saveProducts(updatedProducts);
+      if (editId === id) {
+        resetForm();
+      }
+
+      alert("Product deleted successfully!");
+    } catch (error) {
+      console.log("Delete Product Error:", error);
+
+      setError("Unable to delete product. Please try again.");
+    }
   };
 
+  // Reset form
   const resetForm = () => {
     setForm({
       name: "",
@@ -133,7 +304,7 @@ function AdminProducts() {
       </div>
 
       <section className="admin-form-section">
-        <h3>{editId ? "Edit Product" : "Add New Product"}</h3>
+        <h3>{editId !== null ? "Edit Product" : "Add New Product"}</h3>
 
         <form onSubmit={handleSubmit} className="admin-product-form">
           <input
@@ -179,11 +350,15 @@ function AdminProducts() {
           />
 
           <div className="admin-form-buttons">
-            <button type="submit" className="admin-save-btn">
-              {editId ? "Update Product" : "Add Product"}
+            <button type="submit" className="admin-save-btn" disabled={saving}>
+              {saving
+                ? "Saving..."
+                : editId !== null
+                  ? "Update Product"
+                  : "Add Product"}
             </button>
 
-            {editId && (
+            {editId !== null && (
               <button
                 type="button"
                 className="admin-cancel-btn"
@@ -202,7 +377,11 @@ function AdminProducts() {
           <span>{products.length} Products</span>
         </div>
 
-        {products.length === 0 ? (
+        {error && <p className="admin-login-error">{error}</p>}
+
+        {loading ? (
+          <p>Loading products...</p>
+        ) : products.length === 0 ? (
           <p>No products available.</p>
         ) : (
           <div className="admin-product-grid">
@@ -213,7 +392,10 @@ function AdminProducts() {
                 <div className="admin-product-info">
                   <p>{product.category}</p>
                   <h4>{product.name}</h4>
-                  <strong>Rs. {product.price.toLocaleString("en-PK")}</strong>
+
+                  <strong>
+                    Rs. {Number(product.price).toLocaleString("en-PK")}
+                  </strong>
 
                   <div className="admin-product-actions">
                     <button onClick={() => handleEdit(product)}>Edit</button>

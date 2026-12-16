@@ -1,89 +1,123 @@
 import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useCart } from "../Components/CartContext";
 
-const defaultProducts = [
-  {
-    id: 1,
-    name: "Classic Outfit",
-    category: "Clothing",
-    price: 3500,
-    image: "/images/outfit.jpg",
-    rating: 4.8,
-    tag: "NEW",
-    description: "A timeless outfit designed for effortless everyday elegance.",
-    details:
-      "Designed for women who love comfortable yet elegant fashion. This outfit is suitable for casual outings, gatherings and everyday styling.",
-    highlights: ["Elegant design", "Comfortable fit", "Versatile styling"],
-    sizes: ["S", "M", "L", "XL"],
-  },
-  {
-    id: 2,
-    name: "Elegant Handbag",
-    category: "Bags",
-    price: 2800,
-    image: "/images/bag.jpg",
-    rating: 4.5,
-    description: "An elegant handbag that adds a refined touch to your look.",
-    details:
-      "A stylish handbag designed to complement your everyday outfits. Its elegant appearance makes it suitable for casual and formal occasions.",
-    highlights: ["Elegant appearance", "Everyday use", "Stylish design"],
-  },
-  {
-    id: 3,
-    name: "Modern Shoes",
-    category: "Shoes",
-    price: 4200,
-    image: "/images/shoes.jpg",
-    rating: 4.9,
-    description: "Comfortable and stylish shoes for every occasion.",
-    details:
-      "Designed to combine everyday comfort with modern fashion. These shoes are a great choice for casual outings and daily wear.",
-    highlights: ["Modern design", "Comfortable wear", "Versatile styling"],
-    sizes: ["36", "37", "38", "39", "40", "41"],
-  },
-  {
-    id: 4,
-    name: "Luxury Watch",
-    category: "Accessories",
-    price: 3000,
-    image: "/images/watch.jpg",
-    rating: 4.6,
-    description: "A sophisticated watch made to complete your style.",
-    details:
-      "A refined accessory that adds a sophisticated finishing touch to your overall look.",
-    highlights: ["Classic styling", "Elegant finish", "Everyday accessory"],
-  },
-];
+import {
+  doc,
+  collection,
+  onSnapshot,
+  addDoc,
+  serverTimestamp,
+} from "firebase/firestore";
+
+import { db } from "../Config/firebase";
 
 function ProductDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-
   const { addToCart, wishlist, toggleWishlist } = useCart();
-
-  const savedProducts = JSON.parse(
-    localStorage.getItem("elan-products") || "null",
-  );
-
-  const products =
-    Array.isArray(savedProducts) && savedProducts.length > 0
-      ? savedProducts
-      : defaultProducts;
-
-  const product = products.find((item) => String(item.id) === String(id));
+  const [product, setProduct] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   const [quantity, setQuantity] = useState(1);
   const [selectedSize, setSelectedSize] = useState("");
+
   const [customerName, setCustomerName] = useState("");
   const [reviewText, setReviewText] = useState("");
   const [rating, setRating] = useState(5);
+  const [submittingReview, setSubmittingReview] = useState(false);
 
-  const [reviews, setReviews] = useState(() => {
-    return JSON.parse(localStorage.getItem("elan-reviews") || "[]");
-  });
+  const [reviews, setReviews] = useState([]);
+  const [reviewsLoading, setReviewsLoading] = useState(true);
 
+  // Get product from Firebase
+  useEffect(() => {
+    setLoading(true);
+    setProduct(null);
+    setError("");
+    setQuantity(1);
+    setSelectedSize("");
+
+    const productRef = doc(db, "products", String(id));
+
+    const unsubscribe = onSnapshot(
+      productRef,
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const productData = snapshot.data();
+
+          setProduct({
+            ...productData,
+            id: productData.id ?? snapshot.id,
+          });
+        } else {
+          setProduct(null);
+        }
+
+        setLoading(false);
+      },
+      (firebaseError) => {
+        console.log("Product Details Error:", firebaseError);
+
+        setError(
+          firebaseError.code === "permission-denied"
+            ? "You do not have permission to view this product."
+            : "Unable to load product. Please try again.",
+        );
+
+        setLoading(false);
+      },
+    );
+
+    return () => unsubscribe();
+  }, [id]);
+
+  // Get customer reviews from Firebase
+  useEffect(() => {
+    const reviewsRef = collection(db, "reviews");
+
+    const unsubscribe = onSnapshot(
+      reviewsRef,
+      (snapshot) => {
+        const loadedReviews = snapshot.docs.map((item) => ({
+          ...item.data(),
+          firestoreId: item.id,
+        }));
+
+        setReviews(loadedReviews);
+        setReviewsLoading(false);
+      },
+      (firebaseError) => {
+        console.log("Reviews Fetch Error:", firebaseError);
+        setReviewsLoading(false);
+      },
+    );
+
+    return () => unsubscribe();
+  }, []);
+
+  // Show product loading
+  if (loading) {
+    return (
+      <section className="product-details">
+        <h2>Loading Product...</h2>
+      </section>
+    );
+  }
+
+  // Show Firebase error
+  if (error) {
+    return (
+      <section className="product-details">
+        <h2>{error}</h2>
+        <Link to="/new-arrivals">Back to New Arrivals</Link>
+      </section>
+    );
+  }
+
+  // Product not found
   if (!product) {
     return (
       <section className="product-details">
@@ -93,14 +127,17 @@ function ProductDetails() {
     );
   }
 
+  // Check wishlist
   const isWishlisted = wishlist.some(
     (item) => String(item.id) === String(product.id),
   );
 
+  // Filter current product reviews
   const productReviews = reviews.filter(
     (review) => String(review.productId) === String(product.id),
   );
 
+  // Calculate average rating
   const averageRating =
     productReviews.length > 0
       ? (
@@ -111,6 +148,7 @@ function ProductDetails() {
         ).toFixed(1)
       : product.rating || 5;
 
+  // Get product sizes
   const productSizes =
     product.sizes ||
     (product.category === "Clothing"
@@ -119,13 +157,12 @@ function ProductDetails() {
         ? ["36", "37", "38", "39", "40", "41"]
         : []);
 
-  // Add product to cart after checking customer login
+  // Add product to cart
   const handleAddToCart = () => {
     const customer = JSON.parse(
       localStorage.getItem("elan-customer-login") || "null",
     );
 
-    // Check customer login
     if (!customer?.id) {
       alert("Please login first, then you can add products to your cart.");
 
@@ -136,7 +173,6 @@ function ProductDetails() {
       return;
     }
 
-    // Check product size
     if (productSizes.length > 0 && !selectedSize) {
       alert("Please select a size first.");
       return;
@@ -147,7 +183,6 @@ function ProductDetails() {
       selectedSize: selectedSize || "",
     };
 
-    // Add product according to selected quantity
     for (let i = 0; i < quantity; i++) {
       addToCart(cartProduct);
     }
@@ -155,8 +190,8 @@ function ProductDetails() {
     alert("Product added to cart successfully!");
   };
 
-  // Submit customer review
-  const handleReviewSubmit = (e) => {
+  // Submit customer review to Firebase
+  const handleReviewSubmit = async (e) => {
     e.preventDefault();
 
     if (!customerName.trim() || !reviewText.trim()) {
@@ -164,26 +199,43 @@ function ProductDetails() {
       return;
     }
 
-    const newReview = {
-      id: Date.now(),
-      productId: product.id,
-      customerName: customerName.trim(),
-      rating,
-      reviewText: reviewText.trim(),
-      date: new Date().toLocaleDateString("en-PK"),
-    };
+    setSubmittingReview(true);
 
-    const updatedReviews = [...reviews, newReview];
+    try {
+      const customer = JSON.parse(
+        localStorage.getItem("elan-customer-login") || "null",
+      );
 
-    setReviews(updatedReviews);
+      const newReview = {
+        productId: product.id,
+        customerId: customer?.id || "",
+        customerName: customerName.trim(),
+        rating: Number(rating),
+        reviewText: reviewText.trim(),
+        date: new Date().toLocaleDateString("en-PK"),
+        showOnHome: true,
+        createdAt: serverTimestamp(),
+      };
 
-    localStorage.setItem("elan-reviews", JSON.stringify(updatedReviews));
+      // Save review in Firestore
+      await addDoc(collection(db, "reviews"), newReview);
 
-    setCustomerName("");
-    setReviewText("");
-    setRating(5);
+      setCustomerName("");
+      setReviewText("");
+      setRating(5);
 
-    alert("Your review has been submitted!");
+      alert("Your review has been submitted successfully!");
+    } catch (firebaseError) {
+      console.log("Submit Review Error:", firebaseError);
+
+      alert(
+        firebaseError.code === "permission-denied"
+          ? "You do not have permission to submit a review."
+          : "Unable to submit your review. Please try again.",
+      );
+    } finally {
+      setSubmittingReview(false);
+    }
   };
 
   return (
@@ -304,6 +356,7 @@ function ProductDetails() {
         </div>
       </section>
 
+      {/* Customer Reviews */}
       <section className="reviews-section">
         <div className="section-heading">
           <p>WHAT CUSTOMERS SAY</p>
@@ -345,28 +398,34 @@ function ProductDetails() {
               required
             />
 
-            <button type="submit" className="submit-review-btn">
-              Submit Review
+            <button
+              type="submit"
+              className="submit-review-btn"
+              disabled={submittingReview}
+            >
+              {submittingReview ? "Submitting..." : "Submit Review"}
             </button>
           </form>
         </div>
 
         <div className="reviews-list">
-          {productReviews.length === 0 ? (
+          {reviewsLoading ? (
+            <p className="no-reviews">Loading reviews...</p>
+          ) : productReviews.length === 0 ? (
             <p className="no-reviews">
               No reviews yet. Be the first to review!
             </p>
           ) : (
             [...productReviews].reverse().map((review) => (
-              <div className="review-card" key={review.id}>
+              <div className="review-card" key={review.firestoreId}>
                 <div className="review-top">
                   <h4>{review.customerName}</h4>
                   <span>{review.date}</span>
                 </div>
 
                 <div className="review-stars">
-                  {"★".repeat(review.rating)}
-                  {"☆".repeat(5 - review.rating)}
+                  {"★".repeat(Number(review.rating) || 0)}
+                  {"☆".repeat(5 - (Number(review.rating) || 0))}
                 </div>
 
                 <p>{review.reviewText}</p>
