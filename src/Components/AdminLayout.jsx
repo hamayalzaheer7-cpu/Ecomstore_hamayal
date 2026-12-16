@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { NavLink, Outlet, Link, useNavigate } from "react-router-dom";
+
 import {
   LayoutDashboard,
   Package,
+  Layers,
   Image,
   ShoppingBag,
   Users,
@@ -19,14 +21,52 @@ function AdminLayout() {
   const navigate = useNavigate();
 
   const menuItems = [
-    { name: "Dashboard", path: "/admin", icon: LayoutDashboard, end: true },
-    { name: "Products", path: "/admin/products", icon: Package },
-    { name: "Homepage Editor", path: "/admin/homepage", icon: Image },
-    { name: "Orders", path: "/admin/orders", icon: ShoppingBag },
-    { name: "Customers", path: "/admin/customers", icon: Users },
-    { name: "Discounts", path: "/admin/discounts", icon: Tag },
-    { name: "Reviews", path: "/admin/reviews", icon: Star },
-    { name: "Settings", path: "/admin/settings", icon: Settings },
+    {
+      name: "Dashboard",
+      path: "/admin",
+      icon: LayoutDashboard,
+      end: true,
+    },
+    {
+      name: "Products",
+      path: "/admin/products",
+      icon: Package,
+    },
+    {
+      name: "Categories",
+      path: "/admin/categories",
+      icon: Layers,
+    },
+    {
+      name: "Homepage Editor",
+      path: "/admin/homepage",
+      icon: Image,
+    },
+    {
+      name: "Orders",
+      path: "/admin/orders",
+      icon: ShoppingBag,
+    },
+    {
+      name: "Customers",
+      path: "/admin/customers",
+      icon: Users,
+    },
+    {
+      name: "Discounts",
+      path: "/admin/discounts",
+      icon: Tag,
+    },
+    {
+      name: "Reviews",
+      path: "/admin/reviews",
+      icon: Star,
+    },
+    {
+      name: "Settings",
+      path: "/admin/settings",
+      icon: Settings,
+    },
   ];
 
   const handleLogout = () => {

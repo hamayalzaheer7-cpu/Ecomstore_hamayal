@@ -8,6 +8,8 @@ import {
   Pencil,
   Save,
   X,
+  Check,
+  Ban,
 } from "lucide-react";
 
 import {
@@ -34,11 +36,12 @@ function AdminReviews() {
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
+  const [statusFilter, setStatusFilter] = useState("All");
 
   const [editingReviewId, setEditingReviewId] = useState(null);
   const [editForm, setEditForm] = useState({});
 
-  // Load reviews and products from Firebase
+  // Load reviews and products
   useEffect(() => {
     let active = true;
 
@@ -48,10 +51,8 @@ function AdminReviews() {
     const loadData = async () => {
       try {
         const reviewsRef = collection(db, "reviews");
-
         const migrationRef = doc(db, "appMetadata", "reviewsMigration");
 
-        // Check existing reviews and migration record
         const [reviewsSnapshot, migrationSnapshot] = await Promise.all([
           getDocs(reviewsRef),
           getDoc(migrationRef),
@@ -78,6 +79,7 @@ function AdminReviews() {
 
                 batch.set(doc(db, "reviews", reviewId), {
                   ...review,
+                  status: "approved",
                 });
               });
 
@@ -89,6 +91,24 @@ function AdminReviews() {
             completed: true,
             completedAt: serverTimestamp(),
           });
+        }
+
+        // Existing Firestore reviews without status stay approved
+        const oldReviews = reviewsSnapshot.docs.filter(
+          (item) => !item.data().status,
+        );
+
+        // Update old reviews in batches
+        for (let i = 0; i < oldReviews.length; i += 450) {
+          const batch = writeBatch(db);
+
+          oldReviews.slice(i, i + 450).forEach((item) => {
+            batch.update(item.ref, {
+              status: "approved",
+            });
+          });
+
+          await batch.commit();
         }
 
         if (!active) return;
@@ -108,7 +128,6 @@ function AdminReviews() {
           },
           (firebaseError) => {
             console.log("Reviews Listener Error:", firebaseError);
-
             setError("Unable to load customer reviews.");
             setLoading(false);
           },
@@ -149,17 +168,41 @@ function AdminReviews() {
     return () => {
       active = false;
 
-      if (unsubscribeReviews) {
-        unsubscribeReviews();
-      }
-
-      if (unsubscribeProducts) {
-        unsubscribeProducts();
-      }
+      if (unsubscribeReviews) unsubscribeReviews();
+      if (unsubscribeProducts) unsubscribeProducts();
     };
   }, []);
 
-  // Save edited review in Firebase
+  // Approve review
+  const approveReview = async (reviewId) => {
+    try {
+      await updateDoc(doc(db, "reviews", reviewId), {
+        status: "approved",
+        approvedAt: serverTimestamp(),
+      });
+
+      alert("Review approved successfully!");
+    } catch (firebaseError) {
+      console.log("Approve Review Error:", firebaseError);
+      alert("Unable to approve review. Please try again.");
+    }
+  };
+
+  // Reject review
+  const rejectReview = async (reviewId) => {
+    try {
+      await updateDoc(doc(db, "reviews", reviewId), {
+        status: "rejected",
+      });
+
+      alert("Review rejected successfully!");
+    } catch (firebaseError) {
+      console.log("Reject Review Error:", firebaseError);
+      alert("Unable to reject review. Please try again.");
+    }
+  };
+
+  // Save edited review
   const saveEdit = async (e) => {
     e.preventDefault();
 
@@ -169,9 +212,7 @@ function AdminReviews() {
     }
 
     try {
-      const reviewRef = doc(db, "reviews", editingReviewId);
-
-      await updateDoc(reviewRef, {
+      await updateDoc(doc(db, "reviews", editingReviewId), {
         customerName: editForm.customerName.trim(),
         rating: Number(editForm.rating),
         reviewText: editForm.reviewText.trim(),
@@ -188,7 +229,7 @@ function AdminReviews() {
     }
   };
 
-  // Delete review from Firebase
+  // Delete review
   const deleteReview = async (reviewId) => {
     const confirmDelete = window.confirm(
       "Are you sure you want to delete this review?",
@@ -211,7 +252,7 @@ function AdminReviews() {
     }
   };
 
-  // Open review edit form
+  // Open edit form
   const startEdit = (review) => {
     setEditingReviewId(review.firestoreId);
 
@@ -235,7 +276,7 @@ function AdminReviews() {
     }
   };
 
-  // Get product name from Firebase products
+  // Get product name
   const getProductName = (productId) => {
     const product = products.find(
       (item) => String(item.id) === String(productId),
@@ -244,7 +285,7 @@ function AdminReviews() {
     return product?.name || `Product #${productId}`;
   };
 
-  // Search and rating filter
+  // Search, rating and status filters
   const filteredReviews = reviews.filter((review) => {
     const matchesSearch =
       (review.customerName || "")
@@ -254,8 +295,24 @@ function AdminReviews() {
 
     const matchesRating = filter === "All" || String(review.rating) === filter;
 
-    return matchesSearch && matchesRating;
+    const currentStatus = review.status || "approved";
+    const matchesStatus =
+      statusFilter === "All" || currentStatus === statusFilter;
+
+    return matchesSearch && matchesRating && matchesStatus;
   });
+
+  const pendingCount = reviews.filter(
+    (review) => review.status === "pending",
+  ).length;
+
+  const approvedCount = reviews.filter(
+    (review) => review.status === "approved" || !review.status,
+  ).length;
+
+  const rejectedCount = reviews.filter(
+    (review) => review.status === "rejected",
+  ).length;
 
   return (
     <main className="admin-reviews-page">
@@ -263,7 +320,7 @@ function AdminReviews() {
         <div>
           <p>ÉLAN STUDIO / MANAGEMENT</p>
           <h1>Customer Reviews</h1>
-          <span>Edit, delete and manage homepage reviews.</span>
+          <span>Review, approve and manage customer feedback.</span>
         </div>
 
         <div className="admin-reviews-count">
@@ -273,6 +330,24 @@ function AdminReviews() {
             <strong>{reviews.length}</strong>
             <span>Total Reviews</span>
           </div>
+        </div>
+      </div>
+
+      {/* REVIEW STATUS COUNTS */}
+      <div className="admin-review-status-counts">
+        <div>
+          <strong>{pendingCount}</strong>
+          <span>Pending</span>
+        </div>
+
+        <div>
+          <strong>{approvedCount}</strong>
+          <span>Approved</span>
+        </div>
+
+        <div>
+          <strong>{rejectedCount}</strong>
+          <span>Rejected</span>
         </div>
       </div>
 
@@ -297,8 +372,19 @@ function AdminReviews() {
               </option>
             ))}
           </select>
+
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="All">All Statuses</option>
+            <option value="pending">Pending</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
+          </select>
         </div>
 
+        {/* EDIT FORM */}
         {editingReviewId !== null && (
           <form className="admin-review-edit-form" onSubmit={saveEdit}>
             <h2>Edit Review</h2>
@@ -391,60 +477,93 @@ function AdminReviews() {
           </div>
         ) : (
           <div className="admin-reviews-list">
-            {filteredReviews.map((review) => (
-              <div className="admin-review-card" key={review.firestoreId}>
-                <div className="admin-review-top">
-                  <div>
-                    <h3>{review.customerName || "Customer"}</h3>
+            {filteredReviews.map((review) => {
+              const currentStatus = review.status || "approved";
 
-                    <span>{getProductName(review.productId)}</span>
+              return (
+                <div className="admin-review-card" key={review.firestoreId}>
+                  <div className="admin-review-top">
+                    <div>
+                      <h3>{review.customerName || "Customer"}</h3>
+                      <span>{getProductName(review.productId)}</span>
+                    </div>
+
+                    <div className="admin-review-actions">
+                      <button
+                        onClick={() => startEdit(review)}
+                        title="Edit Review"
+                      >
+                        <Pencil size={17} />
+                      </button>
+
+                      <button
+                        className="admin-review-delete"
+                        onClick={() => deleteReview(review.firestoreId)}
+                        title="Delete Review"
+                      >
+                        <Trash2 size={17} />
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="admin-review-actions">
-                    <button
-                      onClick={() => startEdit(review)}
-                      title="Edit Review"
-                    >
-                      <Pencil size={17} />
-                    </button>
-
-                    <button
-                      className="admin-review-delete"
-                      onClick={() => deleteReview(review.firestoreId)}
-                      title="Delete Review"
-                    >
-                      <Trash2 size={17} />
-                    </button>
+                  <div className="admin-review-rating">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <Star
+                        key={star}
+                        size={16}
+                        fill={
+                          star <= Number(review.rating) ? "#ed4777" : "none"
+                        }
+                        color={
+                          star <= Number(review.rating) ? "#ed4777" : "#ccc"
+                        }
+                      />
+                    ))}
                   </div>
-                </div>
 
-                <div className="admin-review-rating">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <Star
-                      key={star}
-                      size={16}
-                      fill={star <= Number(review.rating) ? "#ed4777" : "none"}
-                      color={star <= Number(review.rating) ? "#ed4777" : "#ccc"}
+                  <p className="admin-review-text">{review.reviewText}</p>
+
+                  <span className="admin-review-date">
+                    {review.date || "Date not available"}
+                  </span>
+
+                  <p className="admin-review-status">
+                    Status: <strong>{currentStatus.toUpperCase()}</strong>
+                  </p>
+
+                  {/* APPROVAL BUTTONS */}
+                  {currentStatus !== "approved" && (
+                    <button
+                      type="button"
+                      onClick={() => approveReview(review.firestoreId)}
+                    >
+                      <Check size={16} />
+                      Approve
+                    </button>
+                  )}
+
+                  {currentStatus !== "rejected" && (
+                    <button
+                      type="button"
+                      onClick={() => rejectReview(review.firestoreId)}
+                    >
+                      <Ban size={16} />
+                      Reject
+                    </button>
+                  )}
+
+                  {/* HOMEPAGE SETTING */}
+                  <label className="admin-review-home-toggle">
+                    <input
+                      type="checkbox"
+                      checked={review.showOnHome !== false}
+                      onChange={() => toggleHomepage(review)}
                     />
-                  ))}
+                    Show on Homepage
+                  </label>
                 </div>
-
-                <p className="admin-review-text">{review.reviewText}</p>
-
-                <span className="admin-review-date">
-                  {review.date || "Date not available"}
-                </span>
-
-                <label className="admin-review-home-toggle">
-                  <input
-                    type="checkbox"
-                    checked={review.showOnHome !== false}
-                    onChange={() => toggleHomepage(review)}
-                  />
-                  Show on Homepage
-                </label>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

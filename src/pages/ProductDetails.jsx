@@ -16,7 +16,9 @@ function ProductDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+
   const { addToCart, wishlist, toggleWishlist } = useCart();
+
   const [product, setProduct] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -32,7 +34,7 @@ function ProductDetails() {
   const [reviews, setReviews] = useState([]);
   const [reviewsLoading, setReviewsLoading] = useState(true);
 
-  // Get product from Firebase
+  // Load product from Firebase
   useEffect(() => {
     setLoading(true);
     setProduct(null);
@@ -74,7 +76,7 @@ function ProductDetails() {
     return () => unsubscribe();
   }, [id]);
 
-  // Get customer reviews from Firebase
+  // Load reviews from Firebase
   useEffect(() => {
     const reviewsRef = collection(db, "reviews");
 
@@ -98,7 +100,6 @@ function ProductDetails() {
     return () => unsubscribe();
   }, []);
 
-  // Show product loading
   if (loading) {
     return (
       <section className="product-details">
@@ -107,7 +108,6 @@ function ProductDetails() {
     );
   }
 
-  // Show Firebase error
   if (error) {
     return (
       <section className="product-details">
@@ -117,7 +117,6 @@ function ProductDetails() {
     );
   }
 
-  // Product not found
   if (!product) {
     return (
       <section className="product-details">
@@ -127,14 +126,16 @@ function ProductDetails() {
     );
   }
 
-  // Check wishlist
   const isWishlisted = wishlist.some(
     (item) => String(item.id) === String(product.id),
   );
 
-  // Filter current product reviews
+  // Only approved reviews are displayed
+  // Old reviews without status are treated as approved
   const productReviews = reviews.filter(
-    (review) => String(review.productId) === String(product.id),
+    (review) =>
+      String(review.productId) === String(product.id) &&
+      (review.status === "approved" || !review.status),
   );
 
   // Calculate average rating
@@ -142,13 +143,13 @@ function ProductDetails() {
     productReviews.length > 0
       ? (
           productReviews.reduce(
-            (sum, review) => sum + Number(review.rating),
+            (sum, review) => sum + Number(review.rating || 0),
             0,
           ) / productReviews.length
         ).toFixed(1)
       : product.rating || 5;
 
-  // Get product sizes
+  // Product sizes
   const productSizes =
     product.sizes ||
     (product.category === "Clothing"
@@ -190,7 +191,7 @@ function ProductDetails() {
     alert("Product added to cart successfully!");
   };
 
-  // Submit customer review to Firebase
+  // Submit review for admin approval
   const handleReviewSubmit = async (e) => {
     e.preventDefault();
 
@@ -214,17 +215,22 @@ function ProductDetails() {
         reviewText: reviewText.trim(),
         date: new Date().toLocaleDateString("en-PK"),
         showOnHome: true,
+
+        // Review will not be public until admin approves it
+        status: "pending",
+
         createdAt: serverTimestamp(),
       };
 
-      // Save review in Firestore
       await addDoc(collection(db, "reviews"), newReview);
 
       setCustomerName("");
       setReviewText("");
       setRating(5);
 
-      alert("Your review has been submitted successfully!");
+      alert(
+        "Your review has been submitted successfully! It will appear after admin approval.",
+      );
     } catch (firebaseError) {
       console.log("Submit Review Error:", firebaseError);
 
@@ -413,7 +419,7 @@ function ProductDetails() {
             <p className="no-reviews">Loading reviews...</p>
           ) : productReviews.length === 0 ? (
             <p className="no-reviews">
-              No reviews yet. Be the first to review!
+              No approved reviews yet. Be the first to review!
             </p>
           ) : (
             [...productReviews].reverse().map((review) => (

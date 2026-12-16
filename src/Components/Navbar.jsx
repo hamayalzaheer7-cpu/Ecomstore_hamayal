@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
+
 import {
   Search,
   ShoppingBag,
@@ -33,9 +34,15 @@ function Navbar() {
 
   const navigate = useNavigate();
 
+  const brandName = settings.storeName?.trim() || "ÉLAN STUDIO";
+
   useEffect(() => {
     const updateSettings = () => {
-      setSettings(JSON.parse(localStorage.getItem("elan-settings") || "{}"));
+      const updatedSettings = JSON.parse(
+        localStorage.getItem("elan-settings") || "{}",
+      );
+
+      setSettings(updatedSettings);
     };
 
     const updateCustomer = () => {
@@ -45,15 +52,21 @@ function Navbar() {
     };
 
     window.addEventListener("elan-settings-updated", updateSettings);
+    window.addEventListener("storage", updateSettings);
     window.addEventListener("storage", updateCustomer);
     window.addEventListener("customer-login-updated", updateCustomer);
 
     return () => {
       window.removeEventListener("elan-settings-updated", updateSettings);
+      window.removeEventListener("storage", updateSettings);
       window.removeEventListener("storage", updateCustomer);
       window.removeEventListener("customer-login-updated", updateCustomer);
     };
   }, []);
+
+  useEffect(() => {
+    document.title = brandName;
+  }, [brandName]);
 
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
 
@@ -83,8 +96,9 @@ function Navbar() {
   return (
     <header className="navbar">
       <div className="nav-container">
+        {/* DYNAMIC BRAND NAME */}
         <Link to="/" className="logo">
-          {settings.storeName || "ÉLAN STUDIO"}.
+          {brandName}
         </Link>
 
         <nav className={`nav-links ${menuOpen ? "active" : ""}`}>

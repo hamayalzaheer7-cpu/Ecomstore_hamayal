@@ -38,6 +38,7 @@ import CustomerSettings from "./pages/CustomerSettings";
 // Admin Pages
 import AdminLogin from "./pages/AdminLogin";
 import AdminProducts from "./pages/AdminProducts";
+import AdminCategories from "./pages/AdminCategories";
 import AdminDashboard from "./pages/AdminDashboard";
 import AdminHomepageEditor from "./pages/AdminHomepageEditor";
 import AdminOrders from "./pages/AdminOrders";
@@ -54,11 +55,9 @@ function ProtectedRoute({ requiredRole }) {
     let active = true;
     let latestCheck = 0;
 
-    // Check Firebase login status
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       const checkId = ++latestCheck;
 
-      // User is not logged in
       if (!user) {
         if (active) {
           setAccess("unauthenticated");
@@ -67,13 +66,11 @@ function ProtectedRoute({ requiredRole }) {
       }
 
       try {
-        // Get user document from common users collection
         const userRef = doc(db, "users", user.uid);
         const userSnap = await getDoc(userRef);
 
         const userData = userSnap.exists() ? userSnap.data() : null;
 
-        // Check user role
         const userRole = userData?.role;
 
         if (active && checkId === latestCheck) {
@@ -88,14 +85,12 @@ function ProtectedRoute({ requiredRole }) {
       }
     });
 
-    // Stop Firebase listener when component unmounts
     return () => {
       active = false;
       unsubscribe();
     };
   }, [requiredRole]);
 
-  // Wait until Firebase checks the user
   if (access === "checking") {
     return (
       <div style={{ padding: "40px", textAlign: "center" }}>
@@ -104,7 +99,6 @@ function ProtectedRoute({ requiredRole }) {
     );
   }
 
-  // Show message if database access fails
   if (access === "error") {
     return (
       <div style={{ padding: "40px", textAlign: "center" }}>
@@ -113,7 +107,6 @@ function ProtectedRoute({ requiredRole }) {
     );
   }
 
-  // Redirect if user is not authorized
   if (access !== "allowed") {
     const loginPage =
       requiredRole === "admin" ? "/admin-login" : "/customer-login";
@@ -127,7 +120,6 @@ function ProtectedRoute({ requiredRole }) {
 function App() {
   const location = useLocation();
 
-  // Admin and customer authentication pages
   const isAdmin =
     location.pathname.startsWith("/admin") ||
     location.pathname === "/admin-login";
@@ -179,12 +171,21 @@ function App() {
         <Route element={<ProtectedRoute requiredRole="admin" />}>
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<AdminDashboard />} />
+
             <Route path="products" element={<AdminProducts />} />
+
+            <Route path="categories" element={<AdminCategories />} />
+
             <Route path="homepage" element={<AdminHomepageEditor />} />
+
             <Route path="orders" element={<AdminOrders />} />
+
             <Route path="customers" element={<AdminCustomers />} />
+
             <Route path="discounts" element={<AdminDiscounts />} />
+
             <Route path="reviews" element={<AdminReviews />} />
+
             <Route path="settings" element={<AdminSettings />} />
           </Route>
         </Route>

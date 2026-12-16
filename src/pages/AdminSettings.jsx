@@ -20,13 +20,26 @@ function AdminSettings() {
       ...settings,
       [e.target.name]: e.target.value,
     });
+
     setSaved(false);
   };
 
   const handleSave = (e) => {
     e.preventDefault();
 
-    localStorage.setItem("elan-settings", JSON.stringify(settings));
+    const updatedSettings = {
+      ...settings,
+      storeName: settings.storeName.trim(),
+    };
+
+    if (!updatedSettings.storeName) {
+      alert("Please enter a brand name.");
+      return;
+    }
+
+    localStorage.setItem("elan-settings", JSON.stringify(updatedSettings));
+
+    setSettings(updatedSettings);
 
     window.dispatchEvent(new Event("elan-settings-updated"));
 
@@ -37,26 +50,32 @@ function AdminSettings() {
     <main className="admin-settings-page">
       <div className="admin-settings-heading">
         <div>
-          <p>ÉLAN STUDIO / MANAGEMENT</p>
+          <p>{settings.storeName} / MANAGEMENT</p>
+
           <h1>Store Settings</h1>
+
           <span>Manage your store information and preferences.</span>
         </div>
+
         <Settings size={25} />
       </div>
 
       <form className="admin-settings-form" onSubmit={handleSave}>
         <h3>Store Information</h3>
 
-        <label>Store Name</label>
+        <label>Brand / Store Name</label>
+
         <input
           type="text"
           name="storeName"
           value={settings.storeName}
           onChange={handleChange}
+          placeholder="Enter your brand name"
           required
         />
 
         <label>Contact Email</label>
+
         <input
           type="email"
           name="email"
@@ -66,6 +85,7 @@ function AdminSettings() {
         />
 
         <label>Phone Number</label>
+
         <input
           type="tel"
           name="phone"
@@ -75,6 +95,7 @@ function AdminSettings() {
         />
 
         <label>Store Address</label>
+
         <textarea
           name="address"
           value={settings.address}
@@ -84,6 +105,7 @@ function AdminSettings() {
         />
 
         <label>Currency</label>
+
         <select
           name="currency"
           value={settings.currency}
@@ -94,7 +116,8 @@ function AdminSettings() {
         </select>
 
         <button type="submit">
-          <Save size={17} /> Save Settings
+          <Save size={17} />
+          Save Settings
         </button>
 
         {saved && (

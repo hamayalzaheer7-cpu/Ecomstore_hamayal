@@ -12,6 +12,7 @@ function NewArrivals() {
   const { wishlist, addToCart, toggleWishlist } = useCart();
 
   const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [reviews, setReviews] = useState([]);
 
   const [loading, setLoading] = useState(true);
@@ -25,12 +26,10 @@ function NewArrivals() {
   const [sortOrder, setSortOrder] = useState("default");
   const [selectedProduct, setSelectedProduct] = useState(null);
 
-  // Get products from Firebase in real time
+  // Load products from Firebase
   useEffect(() => {
-    const productsRef = collection(db, "products");
-
     const unsubscribe = onSnapshot(
-      productsRef,
+      collection(db, "products"),
       (snapshot) => {
         const firebaseProducts = snapshot.docs.map((item) => {
           const data = item.data();
@@ -38,6 +37,7 @@ function NewArrivals() {
           return {
             ...data,
             id: data.id ?? item.id,
+            discountPercent: Number(data.discountPercent || 0),
           };
         });
 
@@ -61,12 +61,30 @@ function NewArrivals() {
     return () => unsubscribe();
   }, []);
 
-  // Get customer reviews from Firebase in real time
+  // Load categories from Firebase
   useEffect(() => {
-    const reviewsRef = collection(db, "reviews");
-
     const unsubscribe = onSnapshot(
-      reviewsRef,
+      collection(db, "categories"),
+      (snapshot) => {
+        const firebaseCategories = snapshot.docs.map((item) => ({
+          id: item.id,
+          ...item.data(),
+        }));
+
+        setCategories(firebaseCategories);
+      },
+      (firebaseError) => {
+        console.log("Categories Fetch Error:", firebaseError);
+      },
+    );
+
+    return () => unsubscribe();
+  }, []);
+
+  // Load reviews from Firebase
+  useEffect(() => {
+    const unsubscribe = onSnapshot(
+      collection(db, "reviews"),
       (snapshot) => {
         const firebaseReviews = snapshot.docs.map((item) => ({
           ...item.data(),
@@ -83,10 +101,50 @@ function NewArrivals() {
     return () => unsubscribe();
   }, []);
 
-  // Calculate product rating using Firebase reviews
+  // Dynamic category names
+  const categoryNames =
+    categories.length > 0
+      ? categories.map((category) => category.name)
+      : [
+          ...new Set(
+            products.map((product) => product.category).filter(Boolean),
+          ),
+        ];
+
+  // Get product tags (supports old single-tag products)
+  const getProductTags = (product) => {
+    if (Array.isArray(product.tags)) {
+      return product.tags;
+    }
+
+    return product.tag ? [product.tag] : [];
+  };
+
+  // Get valid discount percentage
+  const getDiscount = (product) => {
+    const discount = Number(product.discountPercent || 0);
+
+    if (!Number.isFinite(discount) || discount < 0 || discount > 100) {
+      return 0;
+    }
+
+    return discount;
+  };
+
+  // Calculate discounted price
+  const getDiscountedPrice = (product) => {
+    const originalPrice = Number(product.price || 0);
+    const discount = getDiscount(product);
+
+    return Math.round(originalPrice * (1 - discount / 100));
+  };
+
+  // Calculate rating using approved reviews only
   const getProductRating = (product) => {
     const productReviews = reviews.filter(
-      (review) => String(review.productId) === String(product.id),
+      (review) =>
+        String(review.productId) === String(product.id) &&
+        (review.status === "approved" || !review.status),
     );
 
     if (productReviews.length === 0) {
@@ -97,7 +155,7 @@ function NewArrivals() {
     }
 
     const total = productReviews.reduce(
-      (sum, review) => sum + Number(review.rating),
+      (sum, review) => sum + Number(review.rating || 0),
       0,
     );
 
@@ -107,25 +165,44 @@ function NewArrivals() {
     };
   };
 
+  // Prepare product for cart
+  const handleAddToCart = (product) => {
+    const originalPrice = Number(product.price || 0);
+    const discount = getDiscount(product);
+    const discountedPrice = getDiscountedPrice(product);
+
+    addToCart({
+      ...product,
+      price: discountedPrice,
+      originalPrice,
+      discountPercent: discount,
+    });
+  };
+
   // Search, category filter and sorting
   const filteredProducts = products
     .filter((product) => {
       const matchesCategory =
         selectedCategory === "All" || product.category === selectedCategory;
 
+      const search = searchTerm.toLowerCase();
+
       const matchesSearch =
-        product.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        product.category?.toLowerCase().includes(searchTerm.toLowerCase());
+        product.name?.toLowerCase().includes(search) ||
+        product.category?.toLowerCase().includes(search) ||
+        getProductTags(product).some((tag) =>
+          tag.toLowerCase().includes(search),
+        );
 
       return matchesCategory && matchesSearch;
     })
     .sort((a, b) => {
       if (sortOrder === "low-high") {
-        return Number(a.price) - Number(b.price);
+        return getDiscountedPrice(a) - getDiscountedPrice(b);
       }
 
       if (sortOrder === "high-low") {
-        return Number(b.price) - Number(a.price);
+        return getDiscountedPrice(b) - getDiscountedPrice(a);
       }
 
       return 0;
@@ -139,6 +216,7 @@ function NewArrivals() {
           <h2>New Arrivals</h2>
         </div>
 
+        {/* SEARCH AND SORT */}
         <div className="product-toolbar" id="product-search">
           <input
             type="text"
@@ -157,20 +235,27 @@ function NewArrivals() {
           </select>
         </div>
 
+        {/* CATEGORY FILTERS */}
         <div className="filter-buttons">
-          {["All", "Clothing", "Bags", "Shoes", "Accessories"].map(
-            (category) => (
-              <button
-                key={category}
-                className={selectedCategory === category ? "active" : ""}
-                onClick={() => setSelectedCategory(category)}
-              >
-                {category}
-              </button>
-            ),
-          )}
+          <button
+            className={selectedCategory === "All" ? "active" : ""}
+            onClick={() => setSelectedCategory("All")}
+          >
+            All
+          </button>
+
+          {categoryNames.map((category) => (
+            <button
+              key={category}
+              className={selectedCategory === category ? "active" : ""}
+              onClick={() => setSelectedCategory(category)}
+            >
+              {category}
+            </button>
+          ))}
         </div>
 
+        {/* PRODUCTS */}
         <div className="product-grid">
           {loading ? (
             <p className="no-products">Loading products...</p>
@@ -183,6 +268,10 @@ function NewArrivals() {
               );
 
               const productRating = getProductRating(product);
+              const productTags = getProductTags(product);
+              const discount = getDiscount(product);
+              const hasDiscount = discount > 0;
+              const discountedPrice = getDiscountedPrice(product);
 
               return (
                 <div className="product-card" key={product.id}>
@@ -193,8 +282,22 @@ function NewArrivals() {
                       onClick={() => navigate(`/product/${product.id}`)}
                     />
 
-                    {product.tag && (
-                      <span className="product-tag">{product.tag}</span>
+                    {/* DISCOUNT BADGE */}
+                    {hasDiscount && (
+                      <span className="product-discount-tag">
+                        {discount}% OFF
+                      </span>
+                    )}
+
+                    {/* DYNAMIC PRODUCT TAGS */}
+                    {productTags.length > 0 && (
+                      <div className="product-tags">
+                        {productTags.map((tag, index) => (
+                          <span className="product-tag" key={`${tag}-${index}`}>
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
                     )}
 
                     <button
@@ -214,6 +317,7 @@ function NewArrivals() {
 
                   <div className="product-info">
                     <p>{product.category}</p>
+
                     <h3>{product.name}</h3>
 
                     <div className="customer-rating">
@@ -225,11 +329,26 @@ function NewArrivals() {
                       </small>
                     </div>
 
-                    <h4>Rs. {Number(product.price).toLocaleString("en-PK")}</h4>
+                    {/* PRODUCT PRICES */}
+                    <div className="product-prices">
+                      {hasDiscount ? (
+                        <>
+                          <h4>Rs. {discountedPrice.toLocaleString("en-PK")}</h4>
+
+                          <del>
+                            Rs. {Number(product.price).toLocaleString("en-PK")}
+                          </del>
+                        </>
+                      ) : (
+                        <h4>
+                          Rs. {Number(product.price).toLocaleString("en-PK")}
+                        </h4>
+                      )}
+                    </div>
 
                     <button
                       className="add-cart-btn"
-                      onClick={() => addToCart(product)}
+                      onClick={() => handleAddToCart(product)}
                     >
                       Add to Cart
                     </button>
@@ -250,6 +369,7 @@ function NewArrivals() {
         </div>
       </section>
 
+      {/* QUICK VIEW MODAL */}
       {selectedProduct && (
         <div
           className="quick-view-overlay"
@@ -266,26 +386,65 @@ function NewArrivals() {
               ×
             </button>
 
-            <img src={selectedProduct.image} alt={selectedProduct.name} />
+            <div className="quick-view-image">
+              <img src={selectedProduct.image} alt={selectedProduct.name} />
+
+              {getDiscount(selectedProduct) > 0 && (
+                <span className="product-discount-tag">
+                  {getDiscount(selectedProduct)}% OFF
+                </span>
+              )}
+            </div>
 
             <div className="quick-view-info">
               <p>{selectedProduct.category}</p>
+
+              {/* QUICK VIEW TAGS */}
+              {getProductTags(selectedProduct).length > 0 && (
+                <div className="product-tags">
+                  {getProductTags(selectedProduct).map((tag, index) => (
+                    <span className="product-tag" key={`${tag}-${index}`}>
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+
               <h2>{selectedProduct.name}</h2>
 
               <span>★ {getProductRating(selectedProduct).average}</span>
 
               <p>{getProductRating(selectedProduct).count} Customer Reviews</p>
 
-              <h3>
-                Rs. {Number(selectedProduct.price).toLocaleString("en-PK")}
-              </h3>
+              {/* QUICK VIEW PRICES */}
+              <div className="product-prices quick-view-prices">
+                {getDiscount(selectedProduct) > 0 ? (
+                  <>
+                    <h3>
+                      Rs.{" "}
+                      {getDiscountedPrice(selectedProduct).toLocaleString(
+                        "en-PK",
+                      )}
+                    </h3>
+
+                    <del>
+                      Rs.{" "}
+                      {Number(selectedProduct.price).toLocaleString("en-PK")}
+                    </del>
+                  </>
+                ) : (
+                  <h3>
+                    Rs. {Number(selectedProduct.price).toLocaleString("en-PK")}
+                  </h3>
+                )}
+              </div>
 
               <p>{selectedProduct.description}</p>
 
               <button
                 className="add-cart-btn"
                 onClick={() => {
-                  addToCart(selectedProduct);
+                  handleAddToCart(selectedProduct);
                   setSelectedProduct(null);
                 }}
               >

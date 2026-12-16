@@ -1,5 +1,8 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { collection, onSnapshot } from "firebase/firestore";
+
 import Category from "../Components/Category";
+import { db } from "../Config/firebase";
 
 function Home() {
   const defaultContent = {
@@ -75,6 +78,34 @@ function Home() {
     return { ...defaultContent, ...saved };
   });
 
+  const [reviews, setReviews] = useState([]);
+
+  // Load approved reviews from Firebase
+  useEffect(() => {
+    const unsubscribe = onSnapshot(
+      collection(db, "reviews"),
+      (snapshot) => {
+        const loadedReviews = snapshot.docs.map((item) => ({
+          ...item.data(),
+          firestoreId: item.id,
+        }));
+
+        const approvedReviews = loadedReviews.filter(
+          (review) =>
+            (review.status === "approved" || !review.status) &&
+            review.showOnHome !== false,
+        );
+
+        setReviews(approvedReviews);
+      },
+      (firebaseError) => {
+        console.log("Homepage Reviews Error:", firebaseError);
+      },
+    );
+
+    return () => unsubscribe();
+  }, []);
+
   const categories = [
     {
       name: "Clothing",
@@ -88,27 +119,24 @@ function Home() {
     },
   ];
 
-  const reviews = JSON.parse(localStorage.getItem("elan-reviews") || "[]");
-
-  const visibleReviews = reviews.filter(
-    (review) => review.showOnHome !== false,
-  );
-
   const testimonials =
-    visibleReviews.length > 0
-      ? visibleReviews
+    reviews.length > 0
+      ? reviews
       : [
           {
+            id: "default-1",
             customerName: "Ayesha K.",
             city: "Lahore",
             reviewText: "Beautiful quality and perfect fitting.",
           },
           {
+            id: "default-2",
             customerName: "Sara M.",
             city: "Faisalabad",
             reviewText: "Fast delivery and premium fabric.",
           },
           {
+            id: "default-3",
             customerName: "Hina R.",
             city: "Karachi",
             reviewText: "Elegant designs and helpful customer service.",
@@ -227,11 +255,16 @@ function Home() {
 
         <div className="testimonials-grid">
           {testimonials.map((review, index) => (
-            <div className="testimonial-card" key={review.id || index}>
+            <div
+              className="testimonial-card"
+              key={review.firestoreId || review.id || index}
+            >
               <p className="testimonial-text">
                 “{review.reviewText || review.text}”
               </p>
+
               <h4>{review.customerName || review.name || "Customer"}</h4>
+
               <span>{review.city || "ELAN Customer"}</span>
             </div>
           ))}
@@ -250,6 +283,7 @@ function Home() {
             placeholder="Enter your email"
             required
           />
+
           <button type="submit">{content.newsletterButton}</button>
         </form>
       </section>
