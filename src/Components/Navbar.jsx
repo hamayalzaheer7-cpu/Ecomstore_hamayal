@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 
 import { useCart } from "./CartContext";
+import { doc, onSnapshot } from "firebase/firestore";
+import { db } from "../Config/firebase";
 
 function Navbar() {
   const { cart, wishlist } = useCart();
@@ -28,42 +30,51 @@ function Navbar() {
     JSON.parse(localStorage.getItem("elan-customer-login") || "null"),
   );
 
-  const [settings, setSettings] = useState(() =>
-    JSON.parse(localStorage.getItem("elan-settings") || "{}"),
-  );
+  const [settings, setSettings] = useState({
+    storeName: "ÉLAN STUDIO",
+  });
 
   const navigate = useNavigate();
 
   const brandName = settings.storeName?.trim() || "ÉLAN STUDIO";
 
+  // Get store settings from Firebase
   useEffect(() => {
-    const updateSettings = () => {
-      const updatedSettings = JSON.parse(
-        localStorage.getItem("elan-settings") || "{}",
-      );
+    const settingsRef = doc(db, "settings", "storeSettings");
 
-      setSettings(updatedSettings);
-    };
+    const unsubscribe = onSnapshot(
+      settingsRef,
+      (snapshot) => {
+        if (snapshot.exists()) {
+          setSettings(snapshot.data());
+        }
+      },
+      (error) => {
+        console.error("Navbar settings error:", error);
+      },
+    );
 
+    return () => unsubscribe();
+  }, []);
+
+  // Update customer login information
+  useEffect(() => {
     const updateCustomer = () => {
       setCustomer(
         JSON.parse(localStorage.getItem("elan-customer-login") || "null"),
       );
     };
 
-    window.addEventListener("elan-settings-updated", updateSettings);
-    window.addEventListener("storage", updateSettings);
     window.addEventListener("storage", updateCustomer);
     window.addEventListener("customer-login-updated", updateCustomer);
 
     return () => {
-      window.removeEventListener("elan-settings-updated", updateSettings);
-      window.removeEventListener("storage", updateSettings);
       window.removeEventListener("storage", updateCustomer);
       window.removeEventListener("customer-login-updated", updateCustomer);
     };
   }, []);
 
+  // Dynamic browser tab title
   useEffect(() => {
     document.title = brandName;
   }, [brandName]);

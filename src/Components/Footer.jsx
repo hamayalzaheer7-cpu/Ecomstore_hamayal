@@ -1,35 +1,56 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 
+import { doc, onSnapshot } from "firebase/firestore";
+import { db } from "../Config/firebase";
+
 function Footer() {
-  const [settings, setSettings] = useState(() =>
-    JSON.parse(localStorage.getItem("elan-settings") || "{}"),
-  );
+  const [settings, setSettings] = useState({
+    storeName: "ÉLAN STUDIO",
+    email: "",
+    phone: "",
+    address: "",
+  });
 
+  // Get latest store settings from Firebase
   useEffect(() => {
-    const updateSettings = () => {
-      setSettings(JSON.parse(localStorage.getItem("elan-settings") || "{}"));
-    };
+    const settingsRef = doc(db, "settings", "storeSettings");
 
-    window.addEventListener("elan-settings-updated", updateSettings);
+    const unsubscribe = onSnapshot(
+      settingsRef,
+      (snapshot) => {
+        if (snapshot.exists()) {
+          setSettings({
+            storeName: "ÉLAN STUDIO",
+            email: "",
+            phone: "",
+            address: "",
+            ...snapshot.data(),
+          });
+        }
+      },
+      (error) => {
+        console.error("Footer settings error:", error);
+      },
+    );
 
-    return () => {
-      window.removeEventListener("elan-settings-updated", updateSettings);
-    };
+    return () => unsubscribe();
   }, []);
+
+  const brandName = settings.storeName?.trim() || "ÉLAN STUDIO";
 
   return (
     <footer className="footer">
       <div className="footer-container">
+        {/* BRAND INFORMATION */}
         <div className="footer-brand">
           <h2>
-            {settings.storeName || "ELAN STUDIO"}
+            {brandName}
             <span>.</span>
           </h2>
 
           <p>
-            Discover your style with {settings.storeName || "ELAN STUDIO"}.
-            Fashion made for every moment.
+            Discover your style with {brandName}. Fashion made for every moment.
           </p>
 
           <div className="social-icons">
@@ -37,34 +58,42 @@ function Footer() {
           </div>
         </div>
 
+        {/* EXPLORE */}
         <div className="footer-links">
           <h3>Explore</h3>
+
           <Link to="/">Home</Link>
           <Link to="/new-arrivals">New Arrivals</Link>
           <a href="/#collections">Collections</a>
           <Link to="/about">About Us</Link>
         </div>
 
+        {/* CUSTOMER CARE */}
         <div className="footer-links">
           <h3>Customer Care</h3>
+
           <Link to="/contact">Contact Us</Link>
           <a href="/#shipping">Shipping Policy</a>
           <a href="/#returns">Returns & Exchange</a>
           <a href="/#privacy">Privacy Policy</a>
         </div>
 
+        {/* CONTACT INFORMATION */}
         <div className="footer-contact">
           <h3>Contact</h3>
+
           <p>✉ {settings.email || "Email not available"}</p>
           <p>☎ {settings.phone || "Phone not available"}</p>
           <p>⌖ {settings.address || "Address not available"}</p>
         </div>
       </div>
 
+      {/* COPYRIGHT */}
       <div className="footer-bottom">
         <p>
-          © 2026 {settings.storeName || "ELAN STUDIO"}. All Rights Reserved.
+          © {new Date().getFullYear()} {brandName}. All Rights Reserved.
         </p>
+
         <p>Designed with love ♡</p>
       </div>
     </footer>
