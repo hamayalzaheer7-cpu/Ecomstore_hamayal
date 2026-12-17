@@ -127,7 +127,6 @@ function AdminDiscounts() {
     <main className="admin-discounts-page">
       <div className="admin-discounts-heading">
         <div>
-          <p>ÉLAN STUDIO / MANAGEMENT</p>
           <h1>Discounts & Coupons</h1>
           <span>Create and manage your store discount codes.</span>
         </div>

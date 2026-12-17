@@ -25,6 +25,9 @@ const defaultProducts = [
     image: "/images/outfit.jpg",
     description: "A timeless outfit designed for effortless everyday elegance.",
     tags: ["NEW"],
+    stock: 10,
+    sizes: ["S", "M", "L", "XL"],
+    colors: [],
   },
   {
     id: 2,
@@ -35,6 +38,9 @@ const defaultProducts = [
     image: "/images/bag.jpg",
     description: "An elegant handbag that adds a refined touch to your look.",
     tags: ["TRENDING"],
+    stock: 10,
+    sizes: [],
+    colors: [],
   },
   {
     id: 3,
@@ -45,6 +51,9 @@ const defaultProducts = [
     image: "/images/shoes.jpg",
     description: "Comfortable and stylish shoes for every occasion.",
     tags: [],
+    stock: 10,
+    sizes: ["36", "37", "38", "39", "40", "41"],
+    colors: [],
   },
   {
     id: 4,
@@ -55,22 +64,32 @@ const defaultProducts = [
     image: "/images/watch.jpg",
     description: "A sophisticated watch made to complete your style.",
     tags: ["BEST SELLER"],
+    stock: 10,
+    sizes: [],
+    colors: [],
   },
 ];
+
+const initialForm = {
+  name: "",
+  category: "Clothing",
+  price: "",
+  discountPercent: "0",
+  image: "",
+  imagesText: "",
+  description: "",
+  tags: [],
+  stock: "10",
+  sizesText: "",
+  colorsText: "",
+  featured: false,
+  showOnStore: true,
+};
 
 function AdminProducts() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
-
-  const [form, setForm] = useState({
-    name: "",
-    category: "Clothing",
-    price: "",
-    discountPercent: "0",
-    image: "",
-    description: "",
-    tags: [],
-  });
+  const [form, setForm] = useState(initialForm);
 
   const [tagInput, setTagInput] = useState("");
   const [editId, setEditId] = useState(null);
@@ -80,14 +99,17 @@ function AdminProducts() {
 
   const categoryNames =
     categories.length > 0
-      ? categories.map((category) => category.name)
+      ? categories
+          .filter((category) => category.isHidden !== true)
+          .map((category) => category.name)
+          .filter(Boolean)
       : [
           ...new Set(
             products.map((product) => product.category).filter(Boolean),
           ),
         ];
 
-  // Load products and perform one-time LocalStorage migration
+  // LOAD PRODUCTS AND MIGRATE OLD DATA
   useEffect(() => {
     let unsubscribe;
     let active = true;
@@ -133,9 +155,22 @@ function AdminProducts() {
               batch.set(doc(db, "products", String(productId)), {
                 ...product,
                 id: productId,
-                price: Number(product.price),
+                price: Number(product.price || 0),
                 discountPercent: Number(product.discountPercent || 0),
                 tags: oldTags,
+                stock: Number(product.stock ?? 10),
+                sizes: Array.isArray(product.sizes) ? product.sizes : [],
+                colors: Array.isArray(product.colors) ? product.colors : [],
+                featured:
+                  product.featured === true || product.isFeatured === true,
+                showOnStore:
+                  product.showOnStore !== false && product.isHidden !== true,
+                images:
+                  Array.isArray(product.images) && product.images.length > 0
+                    ? product.images
+                    : product.image
+                      ? [product.image]
+                      : [],
               });
             });
 
@@ -170,6 +205,18 @@ function AdminProducts() {
                 id:
                   data.id ?? (Number.isNaN(fallbackId) ? item.id : fallbackId),
                 discountPercent: Number(data.discountPercent || 0),
+                stock: Number(data.stock ?? 10),
+                sizes: Array.isArray(data.sizes) ? data.sizes : [],
+                colors: Array.isArray(data.colors) ? data.colors : [],
+                featured: data.featured === true || data.isFeatured === true,
+                showOnStore:
+                  data.showOnStore !== false && data.isHidden !== true,
+                images:
+                  Array.isArray(data.images) && data.images.length > 0
+                    ? data.images
+                    : data.image
+                      ? [data.image]
+                      : [],
               };
             });
 
@@ -206,7 +253,7 @@ function AdminProducts() {
     };
   }, []);
 
-  // Load categories from Firebase
+  // LOAD CATEGORIES
   useEffect(() => {
     const unsubscribe = onSnapshot(
       collection(db, "categories"),
@@ -226,7 +273,7 @@ function AdminProducts() {
     return () => unsubscribe();
   }, []);
 
-  // Set first available category for new products
+  // SET FIRST AVAILABLE CATEGORY
   useEffect(() => {
     if (editId !== null || categoryNames.length === 0) return;
 
@@ -236,9 +283,9 @@ function AdminProducts() {
         category: categoryNames[0],
       }));
     }
-  }, [categories, products, editId]);
+  }, [categories, products, editId, form.category]);
 
-  // Add a custom tag
+  // ADD TAG
   const handleAddTag = () => {
     const newTag = tagInput.trim().toUpperCase();
 
@@ -268,7 +315,7 @@ function AdminProducts() {
     }
   };
 
-  // Remove a tag
+  // REMOVE TAG
   const handleRemoveTag = (tagToRemove) => {
     setForm((previous) => ({
       ...previous,
@@ -276,7 +323,7 @@ function AdminProducts() {
     }));
   };
 
-  // Calculate preview price
+  // PRICE PREVIEW
   const originalPrice = Number(form.price || 0);
   const discount = Number(form.discountPercent || 0);
 
@@ -285,7 +332,18 @@ function AdminProducts() {
       ? originalPrice * (1 - discount / 100)
       : originalPrice;
 
-  // Add or update product
+  // RESET FORM
+  const resetForm = () => {
+    setForm({
+      ...initialForm,
+      category: categoryNames[0] || "Clothing",
+    });
+
+    setTagInput("");
+    setEditId(null);
+  };
+
+  // ADD OR UPDATE PRODUCT
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -301,6 +359,7 @@ function AdminProducts() {
 
     const price = Number(form.price);
     const discountValue = Number(form.discountPercent);
+    const stockValue = Number(form.stock);
 
     if (!Number.isFinite(price) || price <= 0) {
       alert("Please enter a valid product price.");
@@ -316,6 +375,36 @@ function AdminProducts() {
       return;
     }
 
+    if (!Number.isInteger(stockValue) || stockValue < 0) {
+      alert("Stock must be a whole number and cannot be negative.");
+      return;
+    }
+
+    const additionalImages = form.imagesText
+      .split(/\n|,/)
+      .map((image) => image.trim())
+      .filter(Boolean);
+
+    const allImages = [...new Set([form.image.trim(), ...additionalImages])];
+
+    const sizes = [
+      ...new Set(
+        form.sizesText
+          .split(",")
+          .map((size) => size.trim())
+          .filter(Boolean),
+      ),
+    ];
+
+    const colors = [
+      ...new Set(
+        form.colorsText
+          .split(",")
+          .map((color) => color.trim())
+          .filter(Boolean),
+      ),
+    ];
+
     setSaving(true);
     setError("");
 
@@ -328,9 +417,17 @@ function AdminProducts() {
         category: form.category,
         price,
         discountPercent: discountValue,
-        image: form.image.trim(),
+        image: allImages[0],
+        images: allImages,
         description: form.description.trim(),
         tags: form.tags,
+        stock: stockValue,
+        sizes,
+        colors,
+        featured: form.featured,
+        isFeatured: form.featured,
+        showOnStore: form.showOnStore,
+        isHidden: !form.showOnStore,
       };
 
       const productRef = doc(db, "products", String(productId));
@@ -361,7 +458,7 @@ function AdminProducts() {
     }
   };
 
-  // Edit product
+  // EDIT PRODUCT
   const handleEdit = (product) => {
     const oldTags = Array.isArray(product.tags)
       ? product.tags
@@ -369,14 +466,29 @@ function AdminProducts() {
         ? [product.tag]
         : [];
 
+    const productImages =
+      Array.isArray(product.images) && product.images.length > 0
+        ? product.images
+        : product.image
+          ? [product.image]
+          : [];
+
     setForm({
       name: product.name || "",
       category: product.category || "",
-      price: product.price || "",
+      price: product.price ?? "",
       discountPercent: String(product.discountPercent || 0),
-      image: product.image || "",
+      image: product.image || productImages[0] || "",
+      imagesText: productImages.slice(1).join("\n"),
       description: product.description || "",
       tags: oldTags,
+      stock: String(product.stock ?? 10),
+      sizesText: Array.isArray(product.sizes) ? product.sizes.join(", ") : "",
+      colorsText: Array.isArray(product.colors)
+        ? product.colors.join(", ")
+        : "",
+      featured: product.featured === true || product.isFeatured === true,
+      showOnStore: product.showOnStore !== false && product.isHidden !== true,
     });
 
     setTagInput("");
@@ -388,7 +500,7 @@ function AdminProducts() {
     });
   };
 
-  // Delete product
+  // DELETE PRODUCT
   const handleDelete = async (id) => {
     const confirmDelete = window.confirm(
       "Are you sure you want to delete this product?",
@@ -408,30 +520,37 @@ function AdminProducts() {
     }
   };
 
-  // Reset form
-  const resetForm = () => {
-    setForm({
-      name: "",
-      category: categoryNames[0] || "Clothing",
-      price: "",
-      discountPercent: "0",
-      image: "",
-      description: "",
-      tags: [],
-    });
+  // HIDE OR SHOW PRODUCT
+  const handleToggleVisibility = async (product) => {
+    const currentlyVisible =
+      product.showOnStore !== false && product.isHidden !== true;
 
-    setTagInput("");
-    setEditId(null);
+    try {
+      await updateDoc(doc(db, "products", String(product.id)), {
+        showOnStore: !currentlyVisible,
+        isHidden: currentlyVisible,
+      });
+
+      alert(
+        currentlyVisible
+          ? "Product hidden from store."
+          : "Product is now visible on store.",
+      );
+    } catch (firebaseError) {
+      console.log("Product Visibility Error:", firebaseError);
+      setError("Unable to change product visibility.");
+    }
   };
 
   return (
     <main className="admin-products-page">
       <div className="admin-heading">
-        <p>ÉLAN STUDIO ADMIN</p>
         <h2>Product Management</h2>
-        <span>Manage your store products</span>
       </div>
 
+      {error && <p className="admin-login-error">{error}</p>}
+
+      {/* PRODUCT FORM */}
       <section className="admin-form-section">
         <h3>{editId !== null ? "Edit Product" : "Add New Product"}</h3>
 
@@ -470,20 +589,23 @@ function AdminProducts() {
             required
           />
 
-          {/* DISCOUNT PERCENTAGE */}
+          {/* DISCOUNT */}
           <div className="admin-discount-field">
             <label htmlFor="discountPercent">Discount Percentage (%)</label>
 
             <input
               id="discountPercent"
               type="number"
-              placeholder="Enter discount (e.g. 20)"
+              placeholder="Enter discount"
               min="0"
               max="100"
               step="1"
               value={form.discountPercent}
               onChange={(e) =>
-                setForm({ ...form, discountPercent: e.target.value })
+                setForm({
+                  ...form,
+                  discountPercent: e.target.value,
+                })
               }
             />
 
@@ -492,27 +614,84 @@ function AdminProducts() {
               discount >= 0 &&
               discount <= 100 && (
                 <p className="admin-discount-preview">
-                  {discount > 0 ? (
-                    <>
-                      Discounted Price: Rs.{" "}
-                      {Math.round(previewPrice).toLocaleString("en-PK")}
-                      {"  "}({discount}% OFF)
-                    </>
-                  ) : (
-                    <>No discount applied.</>
-                  )}
+                  {discount > 0
+                    ? `Discounted Price: Rs. ${Math.round(
+                        previewPrice,
+                      ).toLocaleString("en-PK")} (${discount}% OFF)`
+                    : "No discount applied."}
                 </p>
               )}
           </div>
 
-          <input
-            type="text"
-            placeholder="Image path (e.g. /images/outfit.jpg)"
-            value={form.image}
-            onChange={(e) => setForm({ ...form, image: e.target.value })}
-            required
-          />
+          {/* MAIN IMAGE */}
+          <div className="admin-product-image-field">
+            <label>Main Product Image</label>
 
+            <input
+              type="text"
+              placeholder=" /images/outfit.jpg"
+              value={form.image}
+              onChange={(e) => setForm({ ...form, image: e.target.value })}
+              required
+            />
+          </div>
+
+          {/* ADDITIONAL IMAGES */}
+          <div className="admin-product-image-field">
+
+            <p>Add image paths separated by a new line.</p>
+
+            <textarea
+              rows="3"
+              placeholder={"/images/outfit-back.jpg"}
+              value={form.imagesText}
+              onChange={(e) => setForm({ ...form, imagesText: e.target.value })}
+            />
+          </div>
+
+          {/* STOCK */}
+          <div className="admin-stock-field">
+            <label htmlFor="productStock">Available Stock</label>
+
+            <input
+              id="productStock"
+              type="number"
+              min="0"
+              step="1"
+              placeholder="Available quantity"
+              value={form.stock}
+              onChange={(e) => setForm({ ...form, stock: e.target.value })}
+              required
+            />
+          </div>
+
+          {/* SIZES */}
+          <div className="admin-stock-field">
+            <label htmlFor="productSizes">Available Sizes</label>
+
+            <input
+              id="productSizes"
+              type="text"
+              placeholder="Example: S, M, L, XL"
+              value={form.sizesText}
+              onChange={(e) => setForm({ ...form, sizesText: e.target.value })}
+            />
+          </div>
+
+          {/* COLOURS */}
+          <div className="admin-stock-field">
+            <label htmlFor="productColors">Available Colours</label>
+
+            <input
+              id="productColors"
+              type="text"
+              placeholder="Example: Black, White, Beige"
+              value={form.colorsText}
+              onChange={(e) => setForm({ ...form, colorsText: e.target.value })}
+            />
+          </div>
+
+          {/* DESCRIPTION */}
           <textarea
             placeholder="Product Description"
             rows="4"
@@ -520,19 +699,16 @@ function AdminProducts() {
             onChange={(e) => setForm({ ...form, description: e.target.value })}
           />
 
-          {/* PRODUCT TAGS */}
+          {/* TAGS */}
           <div className="admin-tags-field">
             <label>Product Tags</label>
 
-            <p>
-              Add labels such as NEW, TRENDING, BEST SELLER, SALE or your own
-              custom tag.
-            </p>
+            <p>Add labels such as NEW, TRENDING, BEST SELLER or SALE.</p>
 
             <div className="admin-tag-input-row">
               <input
                 type="text"
-                placeholder="Enter a tag (e.g. TRENDING)"
+                placeholder="Enter a tag"
                 value={tagInput}
                 onChange={(e) => setTagInput(e.target.value)}
                 onKeyDown={handleTagKeyDown}
@@ -552,6 +728,7 @@ function AdminProducts() {
                 form.tags.map((tag) => (
                   <span className="admin-selected-tag" key={tag}>
                     {tag}
+
                     <button
                       type="button"
                       onClick={() => handleRemoveTag(tag)}
@@ -567,6 +744,39 @@ function AdminProducts() {
             </div>
           </div>
 
+          {/* FEATURED */}
+          <label className="admin-product-option">
+            <input
+              type="checkbox"
+              checked={form.featured}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  featured: e.target.checked,
+                })
+              }
+            />
+
+            <span>Show in Featured Products</span>
+          </label>
+
+          {/* VISIBILITY */}
+          <label className="admin-product-option">
+            <input
+              type="checkbox"
+              checked={form.showOnStore}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  showOnStore: e.target.checked,
+                })
+              }
+            />
+
+            <span>Visible on Customer Website</span>
+          </label>
+
+          {/* BUTTONS */}
           <div className="admin-form-buttons">
             <button
               type="submit"
@@ -600,8 +810,6 @@ function AdminProducts() {
           <span>{products.length} Products</span>
         </div>
 
-        {error && <p className="admin-login-error">{error}</p>}
-
         {loading ? (
           <p>Loading products...</p>
         ) : products.length === 0 ? (
@@ -616,15 +824,27 @@ function AdminProducts() {
                   : [];
 
               const productDiscount = Number(product.discountPercent || 0);
+
               const hasDiscount = productDiscount > 0 && productDiscount <= 100;
 
               const discountedPrice = Math.round(
                 Number(product.price) * (1 - productDiscount / 100),
               );
 
+              const isVisible =
+                product.showOnStore !== false && product.isHidden !== true;
+
+              const productStock = Number(product.stock ?? 10);
+
               return (
                 <div className="admin-product-card" key={product.id}>
-                  <img src={product.image} alt={product.name} />
+                  <img
+                    src={product.image || "/images/clothing2.jpg"}
+                    alt={product.name}
+                    onError={(e) => {
+                      e.currentTarget.src = "/images/clothing2.jpg";
+                    }}
+                  />
 
                   <div className="admin-product-info">
                     <p>{product.category}</p>
@@ -636,9 +856,11 @@ function AdminProducts() {
                           <strong>
                             Rs. {discountedPrice.toLocaleString("en-PK")}
                           </strong>
+
                           <del>
                             Rs. {Number(product.price).toLocaleString("en-PK")}
                           </del>
+
                           <span>{productDiscount}% OFF</span>
                         </>
                       ) : (
@@ -647,6 +869,26 @@ function AdminProducts() {
                         </strong>
                       )}
                     </div>
+
+                    <p>Stock: {productStock}</p>
+
+                    {product.sizes?.length > 0 && (
+                      <p>Sizes: {product.sizes.join(", ")}</p>
+                    )}
+
+                    {product.colors?.length > 0 && (
+                      <p>Colours: {product.colors.join(", ")}</p>
+                    )}
+
+                    <p>
+                      {product.featured || product.isFeatured
+                        ? "Featured Product"
+                        : "Regular Product"}
+                    </p>
+
+                    <p>
+                      {isVisible ? "Visible on Store" : "Hidden from Store"}
+                    </p>
 
                     {productTags.length > 0 && (
                       <div className="admin-product-tags">
@@ -659,7 +901,17 @@ function AdminProducts() {
                     <div className="admin-product-actions">
                       <button onClick={() => handleEdit(product)}>Edit</button>
 
-                      <button onClick={() => handleDelete(product.id)}>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleVisibility(product)}
+                      >
+                        {isVisible ? "Hide" : "Show"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(product.id)}
+                      >
                         Delete
                       </button>
                     </div>

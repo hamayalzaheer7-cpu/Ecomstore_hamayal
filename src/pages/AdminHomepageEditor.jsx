@@ -1,6 +1,9 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Save, ArrowLeft, Plus, Trash2 } from "lucide-react";
+
+import { doc, onSnapshot, setDoc } from "firebase/firestore";
+import { db } from "../Config/firebase";
 
 const defaultContent = {
   heroHeading: "Discover Your Personal Style",
@@ -83,21 +86,61 @@ const defaultContent = {
   newsletterHeading: "Join the ELAN Family",
   newsletterDescription: "Get early access to new arrivals and offers.",
   newsletterButton: "Subscribe",
+
+  // Homepage product section visibility
+  showFeaturedSection: true,
+  showSaleSection: true,
+  showTagSections: true,
+  showAllProductsSection: true,
 };
 
 function AdminHomepageEditor() {
-  const [content, setContent] = useState(() => {
-    const saved = JSON.parse(localStorage.getItem("elan-homepage") || "{}");
+  const [content, setContent] = useState(defaultContent);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
-    return {
-      ...defaultContent,
-      ...saved,
-      features: saved.features || defaultContent.features,
-      trendingItems: saved.trendingItems || defaultContent.trendingItems,
-    };
-  });
+  // Load homepage settings from Firebase
+  useEffect(() => {
+    const homepageRef = doc(db, "settings", "homepageSettings");
 
-  // Input fields update karna
+    const unsubscribe = onSnapshot(
+      homepageRef,
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const saved = snapshot.data();
+
+          setContent({
+            ...defaultContent,
+            ...saved,
+            features: saved.features || defaultContent.features,
+            trendingItems: saved.trendingItems || defaultContent.trendingItems,
+          });
+        } else {
+          // Existing LocalStorage data migration fallback
+          const saved = JSON.parse(
+            localStorage.getItem("elan-homepage") || "{}",
+          );
+
+          setContent({
+            ...defaultContent,
+            ...saved,
+            features: saved.features || defaultContent.features,
+            trendingItems: saved.trendingItems || defaultContent.trendingItems,
+          });
+        }
+
+        setLoading(false);
+      },
+      (error) => {
+        console.error("Homepage settings error:", error);
+        setLoading(false);
+      },
+    );
+
+    return () => unsubscribe();
+  }, []);
+
+  // Update normal input fields
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -107,7 +150,15 @@ function AdminHomepageEditor() {
     }));
   };
 
-  // Features aur trending products update karna
+  // Update section visibility
+  const handleToggle = (name) => {
+    setContent((prev) => ({
+      ...prev,
+      [name]: !prev[name],
+    }));
+  };
+
+  // Update features and trending items
   const updateItem = (section, index, field, value) => {
     setContent((prev) => ({
       ...prev,
@@ -117,7 +168,7 @@ function AdminHomepageEditor() {
     }));
   };
 
-  // New item add karna
+  // Add new item
   const addItem = (section, newItem) => {
     setContent((prev) => ({
       ...prev,
@@ -125,7 +176,7 @@ function AdminHomepageEditor() {
     }));
   };
 
-  // Item remove karna
+  // Remove item
   const removeItem = (section, index) => {
     setContent((prev) => ({
       ...prev,
@@ -133,23 +184,36 @@ function AdminHomepageEditor() {
     }));
   };
 
-  // Homepage changes save karna
-  const handleSave = (e) => {
+  // Save homepage settings to Firebase
+  const handleSave = async (e) => {
     e.preventDefault();
 
-    localStorage.setItem("elan-homepage", JSON.stringify(content));
+    setSaving(true);
 
-    // Announcement bar ko immediately update karna
-    window.dispatchEvent(new Event("announcement-updated"));
+    try {
+      await setDoc(doc(db, "settings", "homepageSettings"), content, {
+        merge: true,
+      });
 
-    alert("Homepage updated successfully!");
+      // Keep LocalStorage backup for existing components
+      localStorage.setItem("elan-homepage", JSON.stringify(content));
+
+      window.dispatchEvent(new Event("announcement-updated"));
+      window.dispatchEvent(new Event("homepage-updated"));
+
+      alert("Homepage updated successfully!");
+    } catch (error) {
+      console.error("Homepage save error:", error);
+      alert("Unable to save homepage settings. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   };
 
-  // Reusable input field
+  // Reusable input
   const input = (label, name, placeholder = "") => (
     <>
       <label>{label}</label>
-
       <input
         name={name}
         value={content[name] || ""}
@@ -177,14 +241,32 @@ function AdminHomepageEditor() {
     </>
   );
 
+  // Reusable visibility control
+  const visibilityControl = (label, name) => (
+    <label className="homepage-visibility-control">
+      <input
+        type="checkbox"
+        checked={Boolean(content[name])}
+        onChange={() => handleToggle(name)}
+      />
+      <span>{label}</span>
+    </label>
+  );
+
+  if (loading) {
+    return (
+      <div className="admin-products-page">
+        <h2>Loading Homepage Settings...</h2>
+      </div>
+    );
+  }
+
   return (
     <div className="admin-products-page">
       {/* HEADER */}
       <div className="admin-products-header">
         <div>
-          <p>STORE CUSTOMIZATION</p>
           <h1>Homepage Editor</h1>
-          <span>Manage all homepage sections, text and images.</span>
         </div>
 
         <Link to="/admin" className="admin-back-link">
@@ -201,7 +283,6 @@ function AdminHomepageEditor() {
           {input("Main Heading", "heroHeading")}
 
           <label>Description</label>
-
           <textarea
             name="heroDescription"
             value={content.heroDescription}
@@ -213,13 +294,12 @@ function AdminHomepageEditor() {
 
         {/* FASHION BANNER */}
         <section className="homepage-editor-section">
-          <h2>Fashion Banner</h2>
+          <h2>Fashion Banner / Introduction</h2>
 
           {input("Small Heading", "bannerLabel")}
           {input("Main Heading", "bannerHeading")}
 
           <label>Description</label>
-
           <textarea
             name="bannerDescription"
             value={content.bannerDescription}
@@ -241,7 +321,7 @@ function AdminHomepageEditor() {
 
         {/* ANNOUNCEMENT */}
         <section className="homepage-editor-section">
-          <h2>Coupon Announcement Bar</h2>
+          <h2>Scrolling Announcement Bar</h2>
 
           {input(
             "Announcement Text",
@@ -250,9 +330,9 @@ function AdminHomepageEditor() {
           )}
         </section>
 
-        {/* WHY CHOOSE ELAN */}
+        {/* FEATURES */}
         <section className="homepage-editor-section">
-          <h2>Why Choose ELAN</h2>
+          <h2>Why Choose Section</h2>
 
           {input("Section Heading", "featuresHeading")}
 
@@ -261,7 +341,6 @@ function AdminHomepageEditor() {
               <h3>Feature {index + 1}</h3>
 
               <label>Icon / Emoji</label>
-
               <input
                 value={item.icon}
                 onChange={(e) =>
@@ -270,7 +349,6 @@ function AdminHomepageEditor() {
               />
 
               <label>Title</label>
-
               <input
                 value={item.title}
                 onChange={(e) =>
@@ -279,7 +357,6 @@ function AdminHomepageEditor() {
               />
 
               <label>Description</label>
-
               <textarea
                 value={item.text}
                 onChange={(e) =>
@@ -320,7 +397,6 @@ function AdminHomepageEditor() {
           {input("Section Heading", "trendingHeading")}
 
           <label>Description</label>
-
           <textarea
             name="trendingDescription"
             value={content.trendingDescription}
@@ -334,7 +410,6 @@ function AdminHomepageEditor() {
               <h3>Favorite Product {index + 1}</h3>
 
               <label>Product Name</label>
-
               <input
                 value={item.name}
                 onChange={(e) =>
@@ -343,7 +418,6 @@ function AdminHomepageEditor() {
               />
 
               <label>Price (PKR)</label>
-
               <input
                 type="number"
                 value={item.price}
@@ -353,13 +427,11 @@ function AdminHomepageEditor() {
               />
 
               <label>Product Image Path</label>
-
               <input
                 value={item.image}
                 onChange={(e) =>
                   updateItem("trendingItems", index, "image", e.target.value)
                 }
-                placeholder="/images/trending1.jpg"
               />
 
               {item.image && (
@@ -398,6 +470,24 @@ function AdminHomepageEditor() {
           </button>
         </section>
 
+        {/* HOMEPAGE PRODUCT SECTIONS */}
+        <section className="homepage-editor-section">
+          <h2>Product Sections</h2>
+
+          <p>
+            Select which product sections should appear on your homepage.
+            Product details and tags are managed in Admin Products.
+          </p>
+
+          {visibilityControl("Show Featured Products", "showFeaturedSection")}
+
+          {visibilityControl("Show On Sale Products", "showSaleSection")}
+
+          {visibilityControl("Show Special Tag Sections", "showTagSections")}
+
+          {visibilityControl("Show All Products", "showAllProductsSection")}
+        </section>
+
         {/* COUPON PROMOTION */}
         <section className="homepage-editor-section">
           <h2>Coupon Promotion Banner</h2>
@@ -406,7 +496,6 @@ function AdminHomepageEditor() {
           {input("Main Heading", "promoHeading")}
 
           <label>Description</label>
-
           <textarea
             name="promoDescription"
             value={content.promoDescription}
@@ -417,13 +506,16 @@ function AdminHomepageEditor() {
           {imageInput("Promotion Background Image", "promoImage")}
         </section>
 
-        {/* CUSTOMER REVIEWS */}
+        {/* REVIEWS */}
         <section className="homepage-editor-section">
           <h2>Customer Reviews Section</h2>
 
           {input("Section Heading", "testimonialsHeading")}
 
-          <p>Individual customer reviews are managed in Admin Reviews.</p>
+          <p>
+            Individual customer reviews and approval are managed in Admin
+            Reviews.
+          </p>
         </section>
 
         {/* NEWSLETTER */}
@@ -433,7 +525,6 @@ function AdminHomepageEditor() {
           {input("Heading", "newsletterHeading")}
 
           <label>Description</label>
-
           <textarea
             name="newsletterDescription"
             value={content.newsletterDescription}
@@ -443,9 +534,10 @@ function AdminHomepageEditor() {
           {input("Button Text", "newsletterButton")}
         </section>
 
-        {/* SAVE BUTTON */}
-        <button type="submit" className="homepage-save-btn">
-          <Save size={18} /> Save Homepage Changes
+        {/* SAVE */}
+        <button type="submit" className="homepage-save-btn" disabled={saving}>
+          <Save size={18} />
+          {saving ? "Saving..." : "Save Homepage Changes"}
         </button>
       </form>
     </div>

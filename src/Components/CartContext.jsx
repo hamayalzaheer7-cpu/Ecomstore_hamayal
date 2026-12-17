@@ -27,6 +27,15 @@ const getCustomerWishlist = (customerId) => {
   return allWishlists[customerId] || [];
 };
 
+// Check whether two cart products are the same variant
+const isSameCartItem = (item, product) => {
+  return (
+    String(item.id) === String(product.id) &&
+    (item.selectedSize || "") === (product.selectedSize || "") &&
+    (item.selectedColor || "") === (product.selectedColor || "")
+  );
+};
+
 export function CartProvider({ children }) {
   const [activeCustomerId, setActiveCustomerId] = useState(
     () => getCurrentCustomer()?.id || null,
@@ -90,7 +99,6 @@ export function CartProvider({ children }) {
     if (!customer?.id) {
       alert("Please login first, then you can add products to your cart.");
 
-      // Login ke baad isi page par wapas aane ke liye
       sessionStorage.setItem(
         "elan-redirect-after-login",
         window.location.pathname,
@@ -102,38 +110,49 @@ export function CartProvider({ children }) {
     }
 
     setCart((previousCart) => {
-      const existing = previousCart.find(
-        (item) =>
-          String(item.id) === String(product.id) &&
-          (item.selectedSize || "") === (product.selectedSize || ""),
+      const existing = previousCart.find((item) =>
+        isSameCartItem(item, product),
       );
 
       if (existing) {
         return previousCart.map((item) =>
-          String(item.id) === String(product.id) &&
-          (item.selectedSize || "") === (product.selectedSize || "")
+          isSameCartItem(item, product)
             ? {
                 ...item,
-                quantity: item.quantity + 1,
+                quantity: (Number(item.quantity) || 1) + 1,
               }
             : item,
         );
       }
 
-      return [...previousCart, { ...product, quantity: 1 }];
+      return [
+        ...previousCart,
+        {
+          ...product,
+          quantity: 1,
+        },
+      ];
     });
 
     return true;
   };
 
   // Update quantity
-  const updateQuantity = (productId, quantity) => {
+  // Optional size and colour parameters variant-specific updates ke liye hain
+  const updateQuantity = (productId, quantity, selectedSize, selectedColor) => {
     if (!getCurrentCustomer()?.id || quantity < 1) return;
 
     setCart((previousCart) =>
-      previousCart.map((item) =>
-        item.id === productId ? { ...item, quantity } : item,
-      ),
+      previousCart.map((item) => {
+        const matches =
+          String(item.id) === String(productId) &&
+          (selectedSize === undefined ||
+            (item.selectedSize || "") === (selectedSize || "")) &&
+          (selectedColor === undefined ||
+            (item.selectedColor || "") === (selectedColor || ""));
+
+        return matches ? { ...item, quantity } : item;
+      }),
     );
   };
 
@@ -156,14 +175,26 @@ export function CartProvider({ children }) {
   };
 
   // Remove cart product
-  const removeFromCart = (productIdentifier) => {
+  // Optional size and colour parameters variant-specific removal ke liye hain
+  const removeFromCart = (productIdentifier, selectedSize, selectedColor) => {
     if (!getCurrentCustomer()?.id) return;
 
     setCart((previousCart) =>
-      previousCart.filter(
-        (item) =>
-          item.id !== productIdentifier && item.name !== productIdentifier,
-      ),
+      previousCart.filter((item) => {
+        const matchesIdentifier =
+          String(item.id) === String(productIdentifier) ||
+          item.name === productIdentifier;
+
+        const matchesSize =
+          selectedSize === undefined ||
+          (item.selectedSize || "") === (selectedSize || "");
+
+        const matchesColor =
+          selectedColor === undefined ||
+          (item.selectedColor || "") === (selectedColor || "");
+
+        return !(matchesIdentifier && matchesSize && matchesColor);
+      }),
     );
   };
 
@@ -183,10 +214,14 @@ export function CartProvider({ children }) {
     }
 
     setWishlist((previousWishlist) => {
-      const exists = previousWishlist.some((item) => item.id === product.id);
+      const exists = previousWishlist.some(
+        (item) => String(item.id) === String(product.id),
+      );
 
       return exists
-        ? previousWishlist.filter((item) => item.id !== product.id)
+        ? previousWishlist.filter(
+            (item) => String(item.id) !== String(product.id),
+          )
         : [...previousWishlist, product];
     });
 
@@ -198,7 +233,7 @@ export function CartProvider({ children }) {
     if (!getCurrentCustomer()?.id) return;
 
     setWishlist((previousWishlist) =>
-      previousWishlist.filter((item) => item.id !== productId),
+      previousWishlist.filter((item) => String(item.id) !== String(productId)),
     );
   };
 

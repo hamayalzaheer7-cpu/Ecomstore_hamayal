@@ -88,11 +88,11 @@ function AdminSettings() {
       <div className="admin-settings-heading">
         <div>
           <p>{settings.storeName} / MANAGEMENT</p>
-          <h1>Store Settings</h1>
+          <h1>
+            Store Settings <Settings size={25} />
+          </h1>
           <span>Manage your store information and preferences.</span>
         </div>
-
-        <Settings size={25} />
       </div>
 
       <form className="admin-settings-form" onSubmit={handleSave}>

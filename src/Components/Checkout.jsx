@@ -83,8 +83,10 @@ function Checkout({ cart, setCart, onBack }) {
   const [orderPlaced, setOrderPlaced] = useState(false);
   const [orderNumber, setOrderNumber] = useState("");
 
+  // Order calculations
   const subtotal = cart.reduce(
-    (total, item) => total + Number(item.price) * Number(item.quantity),
+    (total, item) =>
+      total + Number(item.price || 0) * Number(item.quantity || 0),
     0,
   );
 
@@ -93,8 +95,8 @@ function Checkout({ cart, setCart, onBack }) {
   const discountAmount = appliedCoupon
     ? Math.min(
         appliedCoupon.type === "percentage"
-          ? (subtotal * appliedCoupon.value) / 100
-          : appliedCoupon.value,
+          ? (subtotal * Number(appliedCoupon.value)) / 100
+          : Number(appliedCoupon.value),
         subtotal,
       )
     : 0;
@@ -128,10 +130,10 @@ function Checkout({ cart, setCart, onBack }) {
     if (selectedAddress) {
       setCustomerDetails((previous) => ({
         ...previous,
-        name: selectedAddress.fullName,
-        phone: selectedAddress.phone,
-        address: selectedAddress.address,
-        city: selectedAddress.city,
+        name: selectedAddress.fullName || "",
+        phone: selectedAddress.phone || "",
+        address: selectedAddress.address || "",
+        city: selectedAddress.city || "",
         postalCode: selectedAddress.postalCode || "",
       }));
     }
@@ -172,29 +174,31 @@ function Checkout({ cart, setCart, onBack }) {
       return;
     }
 
-    if (coupon.expiry < getToday()) {
+    if (coupon.expiry && coupon.expiry < getToday()) {
       setCouponMessage("This coupon has expired.");
       return;
     }
 
     if (subtotal < Number(coupon.minOrder || 0)) {
       setCouponMessage(
-        `Minimum order should be Rs. ${Number(
-          coupon.minOrder,
-        ).toLocaleString()}.`,
+        `Minimum order should be Rs. ${Number(coupon.minOrder).toLocaleString(
+          "en-PK",
+        )}.`,
       );
       return;
     }
 
+    const couponValue = Number(coupon.value);
+
     if (
       coupon.type === "percentage" &&
-      (coupon.value <= 0 || coupon.value > 100)
+      (couponValue <= 0 || couponValue > 100)
     ) {
       setCouponMessage("Invalid discount value.");
       return;
     }
 
-    if (coupon.type === "fixed" && coupon.value <= 0) {
+    if (coupon.type === "fixed" && couponValue <= 0) {
       setCouponMessage("Invalid discount value.");
       return;
     }
@@ -240,6 +244,21 @@ function Checkout({ cart, setCart, onBack }) {
       return;
     }
 
+    if (!customerDetails.phone.trim()) {
+      alert("Please enter your phone number.");
+      return;
+    }
+
+    if (!customerDetails.address.trim()) {
+      alert("Please enter your delivery address.");
+      return;
+    }
+
+    if (!customerDetails.city.trim()) {
+      alert("Please enter your city.");
+      return;
+    }
+
     const orderId = "ELAN" + Date.now().toString().slice(-6);
 
     const newOrder = {
@@ -272,10 +291,18 @@ function Checkout({ cart, setCart, onBack }) {
 
       savedAddressId: selectedAddressId || null,
 
-      products: cart.map((item) => ({ ...item })),
+      // Product details including selected size and colour
+      products: cart.map((item) => ({
+        ...item,
+        quantity: Number(item.quantity),
+        price: Number(item.price),
+        selectedSize: item.selectedSize || "",
+        selectedColor: item.selectedColor || "",
+      })),
 
       subtotal,
       shipping,
+
       discountCode: appliedCoupon ? appliedCoupon.code : "",
       discountAmount,
       total,
@@ -431,18 +458,23 @@ function Checkout({ cart, setCart, onBack }) {
           {cart.map((item, index) => (
             <div
               className="checkout-item"
-              key={`${item.id}-${item.selectedSize || ""}-${index}`}
+              key={`${item.id}-${item.selectedSize || "no-size"}-${item.selectedColor || "no-color"}-${index}`}
             >
               <div>
                 <h4>{item.name}</h4>
 
                 {item.selectedSize && <p>Size: {item.selectedSize}</p>}
 
+                {item.selectedColor && <p>Colour: {item.selectedColor}</p>}
+
                 <p>Quantity: {item.quantity}</p>
               </div>
 
               <strong>
-                Rs. {(item.price * item.quantity).toLocaleString("en-PK")}
+                Rs.{" "}
+                {(Number(item.price) * Number(item.quantity)).toLocaleString(
+                  "en-PK",
+                )}
               </strong>
             </div>
           ))}
@@ -504,7 +536,6 @@ function Checkout({ cart, setCart, onBack }) {
 
           <div className="summary-total">
             <strong>Total</strong>
-
             <strong>Rs. {total.toLocaleString("en-PK")}</strong>
           </div>
 

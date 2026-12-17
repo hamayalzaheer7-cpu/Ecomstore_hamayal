@@ -294,9 +294,7 @@ function AdminCategories() {
   return (
     <main className="admin-categories-page">
       <div className="admin-heading">
-        <p>ÉLAN STUDIO ADMIN</p>
         <h2>Category Management</h2>
-        <span>Add, edit and manage your store categories</span>
       </div>
 
       {/* CATEGORY FORM */}

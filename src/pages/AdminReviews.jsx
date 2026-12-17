@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-
 import {
   Search,
   Star,
@@ -318,7 +317,6 @@ function AdminReviews() {
     <main className="admin-reviews-page">
       <div className="admin-reviews-heading">
         <div>
-          <p>ÉLAN STUDIO / MANAGEMENT</p>
           <h1>Customer Reviews</h1>
           <span>Review, approve and manage customer feedback.</span>
         </div>
@@ -336,8 +334,8 @@ function AdminReviews() {
       {/* REVIEW STATUS COUNTS */}
       <div className="admin-review-status-counts">
         <div>
-          <strong>{pendingCount}</strong>
-          <span>Pending</span>
+        <strong>{pendingCount}</strong>
+        <span>Pending</span>
         </div>
 
         <div>

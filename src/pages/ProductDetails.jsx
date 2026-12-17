@@ -25,6 +25,8 @@ function ProductDetails() {
 
   const [quantity, setQuantity] = useState(1);
   const [selectedSize, setSelectedSize] = useState("");
+  const [selectedColor, setSelectedColor] = useState("");
+  const [selectedImage, setSelectedImage] = useState("");
 
   const [customerName, setCustomerName] = useState("");
   const [reviewText, setReviewText] = useState("");
@@ -34,13 +36,15 @@ function ProductDetails() {
   const [reviews, setReviews] = useState([]);
   const [reviewsLoading, setReviewsLoading] = useState(true);
 
-  // Load product from Firebase
+  // LOAD PRODUCT FROM FIREBASE
   useEffect(() => {
     setLoading(true);
     setProduct(null);
     setError("");
     setQuantity(1);
     setSelectedSize("");
+    setSelectedColor("");
+    setSelectedImage("");
 
     const productRef = doc(db, "products", String(id));
 
@@ -50,10 +54,22 @@ function ProductDetails() {
         if (snapshot.exists()) {
           const productData = snapshot.data();
 
-          setProduct({
+          const loadedProduct = {
             ...productData,
             id: productData.id ?? snapshot.id,
-          });
+          };
+
+          setProduct(loadedProduct);
+
+          const images =
+            Array.isArray(loadedProduct.images) &&
+            loadedProduct.images.length > 0
+              ? loadedProduct.images
+              : loadedProduct.image
+                ? [loadedProduct.image]
+                : [];
+
+          setSelectedImage(images[0] || "");
         } else {
           setProduct(null);
         }
@@ -76,12 +92,10 @@ function ProductDetails() {
     return () => unsubscribe();
   }, [id]);
 
-  // Load reviews from Firebase
+  // LOAD REVIEWS FROM FIREBASE
   useEffect(() => {
-    const reviewsRef = collection(db, "reviews");
-
     const unsubscribe = onSnapshot(
-      reviewsRef,
+      collection(db, "reviews"),
       (snapshot) => {
         const loadedReviews = snapshot.docs.map((item) => ({
           ...item.data(),
@@ -126,19 +140,57 @@ function ProductDetails() {
     );
   }
 
+  // PRODUCT IMAGES
+  const productImages =
+    Array.isArray(product.images) && product.images.length > 0
+      ? product.images
+      : product.image
+        ? [product.image]
+        : ["/images/clothing2.jpg"];
+
+  // PRODUCT STOCK
+  const stock =
+    product.stock === undefined || product.stock === null
+      ? null
+      : Math.max(0, Number(product.stock));
+
+  const validStock = stock !== null && Number.isFinite(stock);
+  const soldOut = validStock && stock <= 0;
+  const lowStock = validStock && stock > 0 && stock <= 5;
+
+  // PRODUCT PRICE AND DISCOUNT
+  const originalPrice = Number(product.price || 0);
+  const discount = Number(product.discountPercent || 0);
+
+  const salePrice =
+    product.salePrice !== undefined &&
+    product.salePrice !== "" &&
+    Number(product.salePrice) < originalPrice
+      ? Number(product.salePrice)
+      : originalPrice - (originalPrice * discount) / 100;
+
+  const hasDiscount = salePrice < originalPrice && originalPrice > 0;
+
+  const discountPercentage =
+    discount > 0
+      ? discount
+      : originalPrice > 0
+        ? Math.round(((originalPrice - salePrice) / originalPrice) * 100)
+        : 0;
+
+  // WISHLIST
   const isWishlisted = wishlist.some(
     (item) => String(item.id) === String(product.id),
   );
 
-  // Only approved reviews are displayed
-  // Old reviews without status are treated as approved
+  // APPROVED REVIEWS
   const productReviews = reviews.filter(
     (review) =>
       String(review.productId) === String(product.id) &&
       (review.status === "approved" || !review.status),
   );
 
-  // Calculate average rating
+  // AVERAGE RATING
   const averageRating =
     productReviews.length > 0
       ? (
@@ -149,20 +201,40 @@ function ProductDetails() {
         ).toFixed(1)
       : product.rating || 5;
 
-  // Product sizes
+  // PRODUCT SIZES
   const productSizes =
-    product.sizes ||
-    (product.category === "Clothing"
-      ? ["S", "M", "L", "XL"]
-      : product.category === "Shoes"
-        ? ["36", "37", "38", "39", "40", "41"]
-        : []);
+    Array.isArray(product.sizes) && product.sizes.length > 0
+      ? product.sizes
+      : product.category === "Clothing"
+        ? ["S", "M", "L", "XL"]
+        : product.category === "Shoes"
+          ? ["36", "37", "38", "39", "40", "41"]
+          : [];
 
-  // Add product to cart
+  // PRODUCT COLOURS
+  const productColors = Array.isArray(product.colors) ? product.colors : [];
+
+  // PRODUCT TAGS
+  const productTags = Array.isArray(product.tags)
+    ? product.tags
+    : typeof product.tags === "string"
+      ? product.tags
+          .split(",")
+          .map((tag) => tag.trim())
+          .filter(Boolean)
+      : [];
+
+  // ADD PRODUCT TO CART
   const handleAddToCart = () => {
-    const customer = JSON.parse(
-      localStorage.getItem("elan-customer-login") || "null",
-    );
+    let customer = null;
+
+    try {
+      customer = JSON.parse(
+        localStorage.getItem("elan-customer-login") || "null",
+      );
+    } catch {
+      customer = null;
+    }
 
     if (!customer?.id) {
       alert("Please login first, then you can add products to your cart.");
@@ -171,27 +243,63 @@ function ProductDetails() {
         state: { from: location.pathname },
       });
 
-      return;
+      return false;
+    }
+
+    if (soldOut) {
+      alert("Sorry, this product is currently sold out.");
+      return false;
     }
 
     if (productSizes.length > 0 && !selectedSize) {
       alert("Please select a size first.");
-      return;
+      return false;
+    }
+
+    if (productColors.length > 0 && !selectedColor) {
+      alert("Please select a colour first.");
+      return false;
+    }
+
+    if (validStock && quantity > stock) {
+      alert(`Only ${stock} items are available in stock.`);
+      return false;
     }
 
     const cartProduct = {
       ...product,
+      price: salePrice,
+      originalPrice,
       selectedSize: selectedSize || "",
+      selectedColor: selectedColor || "",
     };
 
     for (let i = 0; i < quantity; i++) {
       addToCart(cartProduct);
     }
 
-    alert("Product added to cart successfully!");
+    return true;
   };
 
-  // Submit review for admin approval
+  // ADD TO CART BUTTON
+  const handleCartClick = () => {
+    const added = handleAddToCart();
+
+    if (added) {
+      alert("Product added to cart successfully!");
+    }
+  };
+
+  // BUY NOW BUTTON
+  const handleBuyNow = () => {
+    const added = handleAddToCart();
+
+    if (added) {
+      navigate("/cart");
+    }
+  };
+
+  // SUBMIT REVIEW FOR ADMIN APPROVAL
   const handleReviewSubmit = async (e) => {
     e.preventDefault();
 
@@ -215,10 +323,7 @@ function ProductDetails() {
         reviewText: reviewText.trim(),
         date: new Date().toLocaleDateString("en-PK"),
         showOnHome: true,
-
-        // Review will not be public until admin approves it
         status: "pending",
-
         createdAt: serverTimestamp(),
       };
 
@@ -252,16 +357,55 @@ function ProductDetails() {
         </Link>
 
         <div className="details-container">
+          {/* PRODUCT IMAGE GALLERY */}
           <div className="details-image">
-            <img
-              src={product.image}
-              alt={product.name}
-              onError={(e) => {
-                e.currentTarget.style.display = "none";
-              }}
-            />
+            <div className="product-main-image">
+              <img
+                src={selectedImage || productImages[0]}
+                alt={product.name}
+                onError={(e) => {
+                  e.currentTarget.src = "/images/clothing2.jpg";
+                }}
+              />
+
+              {hasDiscount && (
+                <span className="product-discount-badge">
+                  {discountPercentage}% OFF
+                </span>
+              )}
+
+              {soldOut && (
+                <span className="product-soldout-badge">SOLD OUT</span>
+              )}
+            </div>
+
+            {productImages.length > 1 && (
+              <div className="product-gallery-thumbnails">
+                {productImages.map((image, index) => (
+                  <button
+                    type="button"
+                    key={index}
+                    className={
+                      selectedImage === image
+                        ? "product-thumbnail active-thumbnail"
+                        : "product-thumbnail"
+                    }
+                    onClick={() => setSelectedImage(image)}
+                  >
+                    <img
+                      src={image}
+                      alt={`${product.name} ${index + 1}`}
+                      onError={(e) => {
+                        e.currentTarget.src = "/images/clothing2.jpg";
+                      }}
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
+          {/* PRODUCT INFORMATION */}
           <div className="details-info">
             <p>{product.category}</p>
 
@@ -271,12 +415,44 @@ function ProductDetails() {
 
             <p>{productReviews.length} Customer Reviews</p>
 
-            <h3>Rs. {Number(product.price || 0).toLocaleString("en-PK")}</h3>
+            {/* PRODUCT TAGS */}
+            {productTags.length > 0 && (
+              <div className="product-detail-tags">
+                {productTags.map((tag, index) => (
+                  <span key={index}>{tag}</span>
+                ))}
+              </div>
+            )}
+
+            {/* PRODUCT PRICE */}
+            <div className="product-detail-price">
+              <h3>Rs. {salePrice.toLocaleString("en-PK")}</h3>
+
+              {hasDiscount && (
+                <>
+                  <del>Rs. {originalPrice.toLocaleString("en-PK")}</del>
+
+                  <span>{discountPercentage}% OFF</span>
+                </>
+              )}
+            </div>
 
             <p>
               {product.description || "A beautiful addition to your wardrobe."}
             </p>
 
+            {/* STOCK INFORMATION */}
+            {soldOut ? (
+              <p className="product-stock-soldout">Currently Sold Out</p>
+            ) : lowStock ? (
+              <p className="product-stock-warning">
+                Only {stock} items left in stock!
+              </p>
+            ) : validStock ? (
+              <p className="product-stock-available">In Stock: {stock} items</p>
+            ) : null}
+
+            {/* PRODUCT DESCRIPTION */}
             <div className="product-extra-details">
               <h3>Product Description</h3>
 
@@ -286,22 +462,26 @@ function ProductDetails() {
               </p>
             </div>
 
+            {/* PRODUCT HIGHLIGHTS */}
             <div className="product-highlights">
               <h3>Product Highlights</h3>
 
               <ul>
-                {(
-                  product.highlights || [
-                    "Elegant design",
-                    "Premium style",
-                    "Perfect for everyday use",
-                  ]
+                {(Array.isArray(product.highlights) &&
+                product.highlights.length > 0
+                  ? product.highlights
+                  : [
+                      "Elegant design",
+                      "Premium style",
+                      "Perfect for everyday use",
+                    ]
                 ).map((highlight, index) => (
                   <li key={index}>{highlight}</li>
                 ))}
               </ul>
             </div>
 
+            {/* SIZE SELECTION */}
             {productSizes.length > 0 && (
               <div className="product-size-section">
                 <h3>Select Size</h3>
@@ -321,29 +501,78 @@ function ProductDetails() {
               </div>
             )}
 
+            {/* COLOUR SELECTION */}
+            {productColors.length > 0 && (
+              <div className="product-color-section">
+                <h3>
+                  Select Colour
+                  {selectedColor && `: ${selectedColor}`}
+                </h3>
+
+                <div className="product-color-options">
+                  {productColors.map((color) => (
+                    <button
+                      type="button"
+                      key={color}
+                      className={
+                        selectedColor === color
+                          ? "product-color-btn selected-color"
+                          : "product-color-btn"
+                      }
+                      onClick={() => setSelectedColor(color)}
+                    >
+                      {color}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* QUANTITY */}
             <div className="quantity-controls">
               <button
                 type="button"
-                onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                disabled={quantity <= 1}
+                onClick={() =>
+                  setQuantity((previous) => Math.max(1, previous - 1))
+                }
               >
                 −
               </button>
 
               <span>{quantity}</span>
 
-              <button type="button" onClick={() => setQuantity(quantity + 1)}>
+              <button
+                type="button"
+                disabled={soldOut || (validStock && quantity >= stock)}
+                onClick={() => setQuantity((previous) => previous + 1)}
+              >
                 +
               </button>
             </div>
 
-            <button
-              type="button"
-              className="add-cart-btn"
-              onClick={handleAddToCart}
-            >
-              Add to Cart
-            </button>
+            {/* CART AND BUY NOW */}
+            <div className="product-purchase-buttons">
+              <button
+                type="button"
+                className="add-cart-btn"
+                onClick={handleCartClick}
+                disabled={soldOut}
+              >
+                {soldOut ? "Sold Out" : "Add to Cart"}
+              </button>
 
+              <button
+                type="button"
+                className="buy-now-btn"
+                onClick={handleBuyNow}
+                disabled={soldOut}
+              >
+                Buy Now
+              </button>
+            </div>
+
+            {/* WISHLIST */}
             <button
               type="button"
               className="details-wishlist-btn"
@@ -352,6 +581,7 @@ function ProductDetails() {
               {isWishlisted ? "♥ Added to Wishlist" : "♡ Add to Wishlist"}
             </button>
 
+            {/* SHIPPING INFORMATION */}
             <div className="product-shipping-info">
               <h4>Shipping & Returns</h4>
               <p>✓ Cash on Delivery Available</p>
@@ -362,13 +592,14 @@ function ProductDetails() {
         </div>
       </section>
 
-      {/* Customer Reviews */}
+      {/* CUSTOMER REVIEWS */}
       <section className="reviews-section">
         <div className="section-heading">
           <p>WHAT CUSTOMERS SAY</p>
           <h2>Customer Reviews</h2>
         </div>
 
+        {/* REVIEW FORM */}
         <div className="review-form">
           <h3>Write a Review</h3>
 
@@ -414,6 +645,7 @@ function ProductDetails() {
           </form>
         </div>
 
+        {/* APPROVED REVIEWS LIST */}
         <div className="reviews-list">
           {reviewsLoading ? (
             <p className="no-reviews">Loading reviews...</p>
@@ -430,8 +662,12 @@ function ProductDetails() {
                 </div>
 
                 <div className="review-stars">
-                  {"★".repeat(Number(review.rating) || 0)}
-                  {"☆".repeat(5 - (Number(review.rating) || 0))}
+                  {"★".repeat(
+                    Math.min(5, Math.max(0, Number(review.rating) || 0)),
+                  )}
+                  {"☆".repeat(
+                    5 - Math.min(5, Math.max(0, Number(review.rating) || 0)),
+                  )}
                 </div>
 
                 <p>{review.reviewText}</p>
