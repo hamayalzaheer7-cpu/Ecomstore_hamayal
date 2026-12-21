@@ -86,6 +86,15 @@ const initialForm = {
   showOnStore: true,
 };
 
+const getFormImages = (form) => {
+  const additionalImages = form.imagesText
+    .split(/\n|,/)
+    .map((image) => image.trim())
+    .filter(Boolean);
+
+  return [...new Set([form.image.trim(), ...additionalImages].filter(Boolean))];
+};
+
 function AdminProducts() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -96,6 +105,13 @@ function AdminProducts() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  // CLOUDINARY STATES
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+
+  const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME;
+  const uploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET;
 
   const categoryNames =
     categories.length > 0
@@ -285,6 +301,138 @@ function AdminProducts() {
     }
   }, [categories, products, editId, form.category]);
 
+  // CLOUDINARY IMAGE UPLOAD
+  const handleImageUpload = async (e) => {
+    const files = Array.from(e.target.files || []);
+
+    // Allow selecting the same image again later
+    e.target.value = "";
+
+    if (files.length === 0) return;
+
+    if (!cloudName || !uploadPreset) {
+      setError(
+        "Cloudinary configuration missing. Please check your .env file.",
+      );
+      return;
+    }
+
+    const invalidFile = files.find((file) => !file.type.startsWith("image/"));
+
+    if (invalidFile) {
+      setError("Please select image files only.");
+      return;
+    }
+
+    const oversizedFile = files.find((file) => file.size > 5 * 1024 * 1024);
+
+    if (oversizedFile) {
+      setError("Each image must be smaller than 5 MB.");
+      return;
+    }
+
+    const totalBytes = files.reduce((total, file) => total + file.size, 0);
+
+    let completedBytes = 0;
+    const uploadedUrls = [];
+
+    setUploading(true);
+    setUploadProgress(0);
+    setError("");
+
+    try {
+      const uploadPromises = files.map((file) => {
+        return new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+
+          const uploadUrl = `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`;
+
+          const data = new FormData();
+
+          data.append("file", file);
+          data.append("upload_preset", uploadPreset);
+          data.append("folder", "elan_products");
+
+          xhr.open("POST", uploadUrl);
+
+          xhr.upload.addEventListener("progress", (event) => {
+            if (event.lengthComputable) {
+              const currentTotal = completedBytes + event.loaded;
+
+              setUploadProgress(
+                Math.min(99, Math.round((currentTotal / totalBytes) * 100)),
+              );
+            }
+          });
+
+          xhr.onload = () => {
+            let response;
+
+            try {
+              response = JSON.parse(xhr.responseText);
+            } catch {
+              reject(new Error("Invalid Cloudinary response."));
+              return;
+            }
+
+            if (xhr.status >= 200 && xhr.status < 300) {
+              completedBytes += file.size;
+              uploadedUrls.push(response.secure_url);
+              resolve(response.secure_url);
+            } else {
+              reject(
+                new Error(response.error?.message || "Image upload failed."),
+              );
+            }
+          };
+
+          xhr.onerror = () => {
+            reject(new Error("Network error while uploading image."));
+          };
+
+          xhr.send(data);
+        });
+      });
+
+      await Promise.all(uploadPromises);
+
+      setForm((previous) => {
+        const existingImages = getFormImages(previous);
+
+        const allImages = [...new Set([...existingImages, ...uploadedUrls])];
+
+        return {
+          ...previous,
+          image: allImages[0] || "",
+          imagesText: allImages.slice(1).join("\n"),
+        };
+      });
+
+      setUploadProgress(100);
+      setError("");
+    } catch (uploadError) {
+      console.log("Cloudinary Upload Error:", uploadError);
+      setError(uploadError.message || "Unable to upload images.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  // REMOVE SELECTED IMAGE FROM PRODUCT FORM
+  const handleRemoveImage = (indexToRemove) => {
+    const currentImages = getFormImages(form);
+
+    const remainingImages = currentImages.filter(
+      (_, index) => index !== indexToRemove,
+    );
+
+    setForm((previous) => ({
+      ...previous,
+      image: remainingImages[0] || "",
+      imagesText: remainingImages.slice(1).join("\n"),
+    }));
+  };
+
   // ADD TAG
   const handleAddTag = () => {
     const newTag = tagInput.trim().toUpperCase();
@@ -341,11 +489,17 @@ function AdminProducts() {
 
     setTagInput("");
     setEditId(null);
+    setUploadProgress(0);
   };
 
   // ADD OR UPDATE PRODUCT
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (uploading) {
+      alert("Please wait until image uploads are complete.");
+      return;
+    }
 
     if (
       !form.name.trim() ||
@@ -353,7 +507,7 @@ function AdminProducts() {
       !form.image.trim() ||
       !form.category
     ) {
-      alert("Please fill in all required fields.");
+      alert("Please fill in all required fields and upload a main image.");
       return;
     }
 
@@ -380,12 +534,7 @@ function AdminProducts() {
       return;
     }
 
-    const additionalImages = form.imagesText
-      .split(/\n|,/)
-      .map((image) => image.trim())
-      .filter(Boolean);
-
-    const allImages = [...new Set([form.image.trim(), ...additionalImages])];
+    const allImages = getFormImages(form);
 
     const sizes = [
       ...new Set(
@@ -478,7 +627,7 @@ function AdminProducts() {
       category: product.category || "",
       price: product.price ?? "",
       discountPercent: String(product.discountPercent || 0),
-      image: product.image || productImages[0] || "",
+      image: productImages[0] || product.image || "",
       imagesText: productImages.slice(1).join("\n"),
       description: product.description || "",
       tags: oldTags,
@@ -493,6 +642,7 @@ function AdminProducts() {
 
     setTagInput("");
     setEditId(product.id);
+    setUploadProgress(0);
 
     window.scrollTo({
       top: 0,
@@ -541,6 +691,8 @@ function AdminProducts() {
       setError("Unable to change product visibility.");
     }
   };
+
+  const selectedImages = getFormImages(form);
 
   return (
     <main className="admin-products-page">
@@ -623,30 +775,124 @@ function AdminProducts() {
               )}
           </div>
 
-          {/* MAIN IMAGE */}
+          {/* CLOUDINARY IMAGE UPLOAD */}
           <div className="admin-product-image-field">
-            <label>Main Product Image</label>
+            <label>Product Images</label>
+
+            <p>
+              Select one or multiple images from your computer. Images will
+              upload to Cloudinary.
+            </p>
+
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={handleImageUpload}
+              disabled={uploading}
+            />
+
+            {uploading && (
+              <div style={{ marginTop: "12px" }}>
+                <p>Uploading images: {uploadProgress}%</p>
+
+                <div
+                  style={{
+                    width: "100%",
+                    height: "10px",
+                    background: "#e5e5e5",
+                    borderRadius: "20px",
+                    overflow: "hidden",
+                  }}
+                >
+                  <div
+                    style={{
+                      width: `${uploadProgress}%`,
+                      height: "100%",
+                      background: "#3d5a4c",
+                      transition: "width 0.2s ease",
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {selectedImages.length > 0 && (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))",
+                  gap: "12px",
+                  marginTop: "15px",
+                }}
+              >
+                {selectedImages.map((image, index) => (
+                  <div
+                    key={`${image}-${index}`}
+                    style={{
+                      border: "1px solid #ddd",
+                      borderRadius: "8px",
+                      padding: "8px",
+                      minWidth: 0,
+                    }}
+                  >
+                    <img
+                      src={image}
+                      alt={`Product preview ${index + 1}`}
+                      style={{
+                        width: "100%",
+                        height: "110px",
+                        objectFit: "cover",
+                        borderRadius: "6px",
+                      }}
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                    />
+
+                    <p style={{ fontSize: "12px", margin: "6px 0" }}>
+                      {index === 0 ? "Main Image" : `Image ${index + 1}`}
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveImage(index)}
+                      disabled={uploading}
+                      style={{
+                        width: "100%",
+                        padding: "6px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <p style={{ fontSize: "13px", marginTop: "10px" }}>
+              You can also enter image URLs manually below if needed.
+            </p>
 
             <input
               type="text"
-              placeholder=" /images/outfit.jpg"
+              placeholder="Main image URL"
               value={form.image}
               onChange={(e) => setForm({ ...form, image: e.target.value })}
-              required
             />
-          </div>
-
-          {/* ADDITIONAL IMAGES */}
-          <div className="admin-product-image-field">
-
-            <p>Add image paths separated by a new line.</p>
 
             <textarea
               rows="3"
-              placeholder={"/images/outfit-back.jpg"}
+              placeholder="Additional image URLs (one per line)"
               value={form.imagesText}
               onChange={(e) => setForm({ ...form, imagesText: e.target.value })}
             />
+
+            <small>
+              Maximum file size: 5 MB per image. Supported formats depend on
+              your Cloudinary upload preset.
+            </small>
           </div>
 
           {/* STOCK */}
@@ -781,13 +1027,15 @@ function AdminProducts() {
             <button
               type="submit"
               className="admin-save-btn"
-              disabled={saving || categoryNames.length === 0}
+              disabled={saving || uploading || categoryNames.length === 0}
             >
-              {saving
-                ? "Saving..."
-                : editId !== null
-                  ? "Update Product"
-                  : "Add Product"}
+              {uploading
+                ? "Uploading Images..."
+                : saving
+                  ? "Saving..."
+                  : editId !== null
+                    ? "Update Product"
+                    : "Add Product"}
             </button>
 
             {editId !== null && (
@@ -871,6 +1119,10 @@ function AdminProducts() {
                     </div>
 
                     <p>Stock: {productStock}</p>
+
+                    {product.images?.length > 1 && (
+                      <p>Images: {product.images.length}</p>
+                    )}
 
                     {product.sizes?.length > 0 && (
                       <p>Sizes: {product.sizes.join(", ")}</p>

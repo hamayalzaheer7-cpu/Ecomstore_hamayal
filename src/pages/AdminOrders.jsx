@@ -1,14 +1,24 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Search, ShoppingBag, Eye, X } from "lucide-react";
 
-function AdminOrders() {
-  const [orders, setOrders] = useState(() => {
-    return JSON.parse(localStorage.getItem("elan-orders") || "[]");
-  });
+import {
+  collection,
+  doc,
+  onSnapshot,
+  updateDoc,
+  serverTimestamp,
+} from "firebase/firestore";
 
+import { db } from "../Config/firebase";
+
+function AdminOrders() {
+  const [orders, setOrders] = useState([]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [updatingOrder, setUpdatingOrder] = useState("");
 
   const statuses = [
     "Pending",
@@ -18,24 +28,115 @@ function AdminOrders() {
     "Cancelled",
   ];
 
-  const updateStatus = (orderId, newStatus) => {
-    const updatedOrders = orders.map((order) =>
-      String(order.orderId) === String(orderId)
-        ? { ...order, status: newStatus }
-        : order,
+  // Fetch orders live from Firestore
+  useEffect(() => {
+    const unsubscribe = onSnapshot(
+      collection(db, "orders"),
+      (snapshot) => {
+        const ordersData = snapshot.docs.map((orderDoc) => ({
+          ...orderDoc.data(),
+          firestoreId: orderDoc.id,
+        }));
+
+        ordersData.sort((a, b) => {
+          const dateA = a.createdAt?.toMillis
+            ? a.createdAt.toMillis()
+            : new Date(a.orderDate || 0).getTime();
+
+          const dateB = b.createdAt?.toMillis
+            ? b.createdAt.toMillis()
+            : new Date(b.orderDate || 0).getTime();
+
+          return dateB - dateA;
+        });
+
+        setOrders(ordersData);
+        setLoading(false);
+        setError("");
+      },
+      (firebaseError) => {
+        console.error("Orders fetching error:", firebaseError);
+        setError("Unable to load orders. Please check Firebase permissions.");
+        setLoading(false);
+      },
     );
 
-    setOrders(updatedOrders);
-    localStorage.setItem("elan-orders", JSON.stringify(updatedOrders));
+    return () => unsubscribe();
+  }, []);
 
-    if (selectedOrder) {
-      setSelectedOrder({ ...selectedOrder, status: newStatus });
+  // Update order status in Firestore
+  const updateStatus = async (orderId, newStatus) => {
+    if (!orderId || updatingOrder) return;
+
+    const order = orders.find(
+      (item) => String(item.orderId || item.firestoreId) === String(orderId),
+    );
+
+    if (!order) {
+      alert("Order not found.");
+      return;
+    }
+
+    const documentId = order.firestoreId || order.orderId;
+
+    try {
+      setUpdatingOrder(String(orderId));
+
+      await updateDoc(doc(db, "orders", String(documentId)), {
+        status: newStatus,
+        updatedAt: serverTimestamp(),
+      });
+
+      setSelectedOrder((previous) =>
+        previous &&
+        String(previous.orderId || previous.firestoreId) === String(orderId)
+          ? { ...previous, status: newStatus }
+          : previous,
+      );
+    } catch (firebaseError) {
+      console.error("Order status update error:", firebaseError);
+      alert("Unable to update order status. Please try again.");
+    } finally {
+      setUpdatingOrder("");
     }
   };
 
-  const filteredOrders = [...orders].reverse().filter((order) => {
-    const customerName = order.customer?.name || "";
-    const orderId = String(order.orderId || "");
+  const formatPrice = (price) => Number(price || 0).toLocaleString("en-PK");
+
+  // Calculate subtotal for older orders
+  const getSubtotal = (order) => {
+    if (order.subtotal !== undefined) {
+      return Number(order.subtotal);
+    }
+
+    return (
+      order.products?.reduce(
+        (sum, product) =>
+          sum + Number(product.price || 0) * Number(product.quantity || 1),
+        0,
+      ) || 0
+    );
+  };
+
+  // Support old and new order customer fields
+  const getCustomerName = (order) =>
+    order.customer?.name || order.customerName || "Customer";
+
+  const getCustomerPhone = (order) =>
+    order.customer?.phone || order.customerPhone || "N/A";
+
+  const getCustomerEmail = (order) =>
+    order.customer?.email || order.customerEmail || order.email || "N/A";
+
+  const getCustomerAddress = (order) =>
+    order.customer?.address || order.deliveryAddress?.address || "N/A";
+
+  const getCustomerCity = (order) =>
+    order.customer?.city || order.deliveryAddress?.city || "N/A";
+
+  const filteredOrders = orders.filter((order) => {
+    const customerName = getCustomerName(order);
+    const orderId = String(order.orderId || order.firestoreId || "");
 
     const matchesSearch =
       customerName.toLowerCase().includes(search.toLowerCase()) ||
@@ -46,21 +147,6 @@ function AdminOrders() {
 
     return matchesSearch && matchesFilter;
   });
-
-  const formatPrice = (price) => Number(price || 0).toLocaleString("en-PK");
-
-  // Calculate subtotal for older orders
-  const getSubtotal = (order) => {
-    if (order.subtotal !== undefined) return order.subtotal;
-
-    return (
-      order.products?.reduce(
-        (sum, product) =>
-          sum + Number(product.price || 0) * Number(product.quantity || 1),
-        0,
-      ) || 0
-    );
-  };
 
   return (
     <main className="admin-orders-page">
@@ -116,6 +202,7 @@ function AdminOrders() {
         <div className="admin-orders-toolbar">
           <div className="admin-orders-search">
             <Search size={19} />
+
             <input
               type="text"
               placeholder="Search order ID or customer..."
@@ -126,6 +213,7 @@ function AdminOrders() {
 
           <select value={filter} onChange={(e) => setFilter(e.target.value)}>
             <option value="All">All Orders</option>
+
             {statuses.map((status) => (
               <option key={status} value={status}>
                 {status}
@@ -134,7 +222,17 @@ function AdminOrders() {
           </select>
         </div>
 
-        {filteredOrders.length === 0 ? (
+        {loading ? (
+          <div className="admin-orders-empty">
+            <p>Loading orders...</p>
+          </div>
+        ) : error ? (
+          <div className="admin-orders-empty">
+            <ShoppingBag size={35} />
+            <h3>Something went wrong</h3>
+            <p>{error}</p>
+          </div>
+        ) : filteredOrders.length === 0 ? (
           <div className="admin-orders-empty">
             <ShoppingBag size={35} />
             <h3>No orders found</h3>
@@ -156,18 +254,28 @@ function AdminOrders() {
 
               <tbody>
                 {filteredOrders.map((order, index) => (
-                  <tr key={order.orderId || index}>
-                    <td>#{order.orderId || "N/A"}</td>
-                    <td>{order.customer?.name || "Customer"}</td>
+                  <tr key={order.firestoreId || order.orderId || index}>
+                    <td>#{order.orderId || order.firestoreId || "N/A"}</td>
+
+                    <td>{getCustomerName(order)}</td>
+
                     <td>{order.orderDate || "N/A"}</td>
+
                     <td>Rs. {formatPrice(order.total)}</td>
 
                     <td>
                       <select
                         className="admin-order-status-select"
                         value={order.status || "Pending"}
+                        disabled={
+                          updatingOrder ===
+                          String(order.orderId || order.firestoreId)
+                        }
                         onChange={(e) =>
-                          updateStatus(order.orderId, e.target.value)
+                          updateStatus(
+                            order.orderId || order.firestoreId,
+                            e.target.value,
+                          )
                         }
                       >
                         {statuses.map((status) => (
@@ -206,7 +314,7 @@ function AdminOrders() {
             <div className="admin-order-modal-heading">
               <div>
                 <p>ORDER DETAILS</p>
-                <h2>#{selectedOrder.orderId}</h2>
+                <h2>#{selectedOrder.orderId || selectedOrder.firestoreId}</h2>
               </div>
 
               <button onClick={() => setSelectedOrder(null)}>
@@ -216,18 +324,32 @@ function AdminOrders() {
 
             <div className="admin-order-detail-section">
               <h3>Customer Information</h3>
+
               <p>
-                <strong>Name:</strong> {selectedOrder.customer?.name || "N/A"}
+                <strong>Name:</strong> {getCustomerName(selectedOrder)}
               </p>
+
               <p>
-                <strong>Phone:</strong> {selectedOrder.customer?.phone || "N/A"}
+                <strong>Email:</strong> {getCustomerEmail(selectedOrder)}
               </p>
+
               <p>
-                <strong>Address:</strong>{" "}
-                {selectedOrder.customer?.address || "N/A"}
+                <strong>Phone:</strong> {getCustomerPhone(selectedOrder)}
               </p>
+
               <p>
-                <strong>City:</strong> {selectedOrder.customer?.city || "N/A"}
+                <strong>Address:</strong> {getCustomerAddress(selectedOrder)}
+              </p>
+
+              <p>
+                <strong>City:</strong> {getCustomerCity(selectedOrder)}
+              </p>
+
+              <p>
+                <strong>Postal Code:</strong>{" "}
+                {selectedOrder.customer?.postalCode ||
+                  selectedOrder.deliveryAddress?.postalCode ||
+                  "N/A"}
               </p>
             </div>
 
@@ -238,14 +360,29 @@ function AdminOrders() {
                 selectedOrder.products.map((product, index) => (
                   <div
                     className="admin-order-product"
-                    key={product.id || index}
+                    key={`${product.id || product.name}-${index}`}
                   >
-                    <img src={product.image} alt={product.name} />
+                    {product.image && (
+                      <img
+                        src={product.image}
+                        alt={product.name || "Product"}
+                      />
+                    )}
 
                     <div>
-                      <strong>{product.name}</strong>
-                      <p>Quantity: {product.quantity}</p>
-                      <p>Rs. {formatPrice(product.price)}</p>
+                      <strong>{product.name || "Product"}</strong>
+
+                      <p>Quantity: {product.quantity || 1}</p>
+
+                      <p>Price: Rs. {formatPrice(product.price)}</p>
+
+                      {product.selectedSize && (
+                        <p>Size: {product.selectedSize}</p>
+                      )}
+
+                      {product.selectedColor && (
+                        <p>Colour: {product.selectedColor}</p>
+                      )}
                     </div>
                   </div>
                 ))
@@ -286,10 +423,18 @@ function AdminOrders() {
               </p>
 
               <label>Update Order Status</label>
+
               <select
                 value={selectedOrder.status || "Pending"}
+                disabled={
+                  updatingOrder ===
+                  String(selectedOrder.orderId || selectedOrder.firestoreId)
+                }
                 onChange={(e) =>
-                  updateStatus(selectedOrder.orderId, e.target.value)
+                  updateStatus(
+                    selectedOrder.orderId || selectedOrder.firestoreId,
+                    e.target.value,
+                  )
                 }
               >
                 {statuses.map((status) => (

@@ -1,5 +1,13 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import {
+  doc,
+  setDoc,
+  serverTimestamp,
+  collection,
+  getDocs,
+} from "firebase/firestore";
+import { db } from "../Config/firebase";
 
 function getCustomerInfo() {
   const loggedInCustomer = JSON.parse(
@@ -41,11 +49,64 @@ function getCustomerInfo() {
   };
 }
 
+function getToday() {
+  const date = new Date();
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+function validateCoupon(coupon, subtotal) {
+  if (!coupon) {
+    return "Invalid coupon code.";
+  }
+
+  if (!coupon.active) {
+    return "This coupon is inactive.";
+  }
+
+  if (coupon.expiry && coupon.expiry < getToday()) {
+    return "This coupon has expired.";
+  }
+
+  if (subtotal < Number(coupon.minOrder || 0)) {
+    return `Minimum order should be Rs. ${Number(
+      coupon.minOrder || 0,
+    ).toLocaleString("en-PK")}.`;
+  }
+
+  const value = Number(coupon.value);
+
+  if (
+    !Number.isFinite(value) ||
+    value <= 0 ||
+    (coupon.type === "percentage" && value > 100) ||
+    !["percentage", "fixed"].includes(coupon.type)
+  ) {
+    return "Invalid discount value.";
+  }
+
+  return "";
+}
+
+function calculateDiscount(coupon, subtotal) {
+  if (!coupon) return 0;
+
+  const amount =
+    coupon.type === "percentage"
+      ? (subtotal * Number(coupon.value)) / 100
+      : Number(coupon.value);
+
+  return Math.min(amount, subtotal);
+}
+
 function Checkout({ cart, setCart, onBack }) {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Check customer login
   const [isLoggedIn] = useState(() => {
     const customer = JSON.parse(
       localStorage.getItem("elan-customer-login") || "null",
@@ -54,7 +115,9 @@ function Checkout({ cart, setCart, onBack }) {
     return Boolean(customer?.id);
   });
 
-  // Login required for checkout
+  const [isSaving, setIsSaving] = useState(false);
+  const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
+
   useEffect(() => {
     if (!isLoggedIn) {
       alert("Please login before proceeding to checkout.");
@@ -67,7 +130,6 @@ function Checkout({ cart, setCart, onBack }) {
   }, [isLoggedIn, navigate, location.pathname]);
 
   const [initialData] = useState(getCustomerInfo);
-
   const [savedAddresses] = useState(initialData.addresses);
 
   const [selectedAddressId, setSelectedAddressId] = useState(
@@ -92,18 +154,11 @@ function Checkout({ cart, setCart, onBack }) {
 
   const shipping = subtotal >= 5000 ? 0 : 200;
 
-  const discountAmount = appliedCoupon
-    ? Math.min(
-        appliedCoupon.type === "percentage"
-          ? (subtotal * Number(appliedCoupon.value)) / 100
-          : Number(appliedCoupon.value),
-        subtotal,
-      )
-    : 0;
+  const discountAmount = calculateDiscount(appliedCoupon, subtotal);
 
   const total = subtotal - discountAmount + shipping;
 
-  // Customer details update
+  // Customer information changes
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -117,7 +172,7 @@ function Checkout({ cart, setCart, onBack }) {
     }
   };
 
-  // Saved address select
+  // Saved address selection
   const handleAddressSelect = (e) => {
     const addressId = e.target.value;
 
@@ -139,18 +194,8 @@ function Checkout({ cart, setCart, onBack }) {
     }
   };
 
-  const getToday = () => {
-    const date = new Date();
-
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
-
-    return `${year}-${month}-${day}`;
-  };
-
-  // Apply coupon
-  const applyCoupon = () => {
+  // Apply coupon from Firebase
+  const applyCoupon = async () => {
     const code = couponCode.trim().toUpperCase();
 
     if (!code) {
@@ -158,68 +203,56 @@ function Checkout({ cart, setCart, onBack }) {
       return;
     }
 
-    const coupons = JSON.parse(localStorage.getItem("elan-discounts") || "[]");
+    if (isApplyingCoupon) return;
 
-    const coupon = coupons.find(
-      (item) => String(item.code).toUpperCase() === code,
-    );
+    try {
+      setIsApplyingCoupon(true);
+      setCouponMessage("");
 
-    if (!coupon) {
-      setCouponMessage("Invalid coupon code.");
-      return;
-    }
+      // Get latest coupons from Firestore
+      const snapshot = await getDocs(collection(db, "discounts"));
 
-    if (!coupon.active) {
-      setCouponMessage("This coupon is inactive.");
-      return;
-    }
+      const coupons = snapshot.docs.map((couponDoc) => ({
+        ...couponDoc.data(),
+        id: couponDoc.id,
+      }));
 
-    if (coupon.expiry && coupon.expiry < getToday()) {
-      setCouponMessage("This coupon has expired.");
-      return;
-    }
-
-    if (subtotal < Number(coupon.minOrder || 0)) {
-      setCouponMessage(
-        `Minimum order should be Rs. ${Number(coupon.minOrder).toLocaleString(
-          "en-PK",
-        )}.`,
+      const coupon = coupons.find(
+        (item) => String(item.code || "").toUpperCase() === code,
       );
-      return;
+
+      const validationMessage = validateCoupon(coupon, subtotal);
+
+      if (validationMessage) {
+        setAppliedCoupon(null);
+        setCouponMessage(validationMessage);
+        return;
+      }
+
+      setAppliedCoupon(coupon);
+      setCouponCode(code);
+      setCouponMessage("Coupon applied successfully!");
+    } catch (error) {
+      console.error("Coupon fetching error:", error);
+      setCouponMessage("Unable to verify coupon. Please try again.");
+    } finally {
+      setIsApplyingCoupon(false);
     }
-
-    const couponValue = Number(coupon.value);
-
-    if (
-      coupon.type === "percentage" &&
-      (couponValue <= 0 || couponValue > 100)
-    ) {
-      setCouponMessage("Invalid discount value.");
-      return;
-    }
-
-    if (coupon.type === "fixed" && couponValue <= 0) {
-      setCouponMessage("Invalid discount value.");
-      return;
-    }
-
-    setAppliedCoupon(coupon);
-    setCouponCode(code);
-    setCouponMessage("Coupon applied successfully!");
   };
 
-  // Remove coupon
+  // Remove applied coupon
   const removeCoupon = () => {
     setAppliedCoupon(null);
     setCouponCode("");
     setCouponMessage("Coupon removed.");
   };
 
-  // Place order
-  const handleSubmit = (e) => {
+  // Place order in Firebase
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // Login dobara verify karo
+    if (isSaving) return;
+
     const loggedInCustomer = JSON.parse(
       localStorage.getItem("elan-customer-login") || "null",
     );
@@ -259,72 +292,109 @@ function Checkout({ cart, setCart, onBack }) {
       return;
     }
 
-    const orderId = "ELAN" + Date.now().toString().slice(-6);
+    try {
+      setIsSaving(true);
 
-    const newOrder = {
-      id: orderId,
-      orderId,
+      let finalCoupon = null;
 
-      customerId: loggedInCustomer.id,
-      customerName: customerDetails.name,
-      customerEmail: loggedInCustomer.email,
-      customerPhone: customerDetails.phone,
-      email: loggedInCustomer.email,
+      // Verify coupon again before placing order
+      if (appliedCoupon) {
+        const snapshot = await getDocs(collection(db, "discounts"));
 
-      customer: {
-        id: loggedInCustomer.id,
-        name: customerDetails.name,
-        email: loggedInCustomer.email,
-        phone: customerDetails.phone,
-        address: customerDetails.address,
-        city: customerDetails.city,
-        postalCode: customerDetails.postalCode,
-      },
+        const coupons = snapshot.docs.map((couponDoc) => ({
+          ...couponDoc.data(),
+          id: couponDoc.id,
+        }));
 
-      deliveryAddress: {
-        fullName: customerDetails.name,
-        phone: customerDetails.phone,
-        address: customerDetails.address,
-        city: customerDetails.city,
-        postalCode: customerDetails.postalCode,
-      },
+        finalCoupon = coupons.find(
+          (item) =>
+            String(item.code || "").toUpperCase() ===
+            appliedCoupon.code.toUpperCase(),
+        );
 
-      savedAddressId: selectedAddressId || null,
+        const validationMessage = validateCoupon(finalCoupon, subtotal);
 
-      // Product details including selected size and colour
-      products: cart.map((item) => ({
-        ...item,
-        quantity: Number(item.quantity),
-        price: Number(item.price),
-        selectedSize: item.selectedSize || "",
-        selectedColor: item.selectedColor || "",
-      })),
+        if (validationMessage) {
+          setAppliedCoupon(null);
+          setCouponMessage(validationMessage);
+          alert(
+            "Your coupon is no longer valid. Please apply another coupon or continue without it.",
+          );
+          return;
+        }
+      }
 
-      subtotal,
-      shipping,
+      const finalDiscountAmount = calculateDiscount(finalCoupon, subtotal);
 
-      discountCode: appliedCoupon ? appliedCoupon.code : "",
-      discountAmount,
-      total,
+      const finalTotal = subtotal - finalDiscountAmount + shipping;
 
-      paymentMethod: "Cash on Delivery",
-      orderDate: new Date().toLocaleString(),
-      status: "Pending",
-    };
+      const orderId = "ELAN" + Date.now().toString().slice(-6);
 
-    const savedOrders = JSON.parse(localStorage.getItem("elan-orders") || "[]");
+      const newOrder = {
+        id: orderId,
+        orderId,
 
-    localStorage.setItem(
-      "elan-orders",
-      JSON.stringify([...savedOrders, newOrder]),
-    );
+        customerId: loggedInCustomer.id,
+        customerName: customerDetails.name,
+        customerEmail: customerDetails.email || loggedInCustomer.email || "",
+        customerPhone: customerDetails.phone,
+        email: customerDetails.email || loggedInCustomer.email || "",
 
-    setOrderNumber(orderId);
-    setCart([]);
-    setOrderPlaced(true);
+        customer: {
+          id: loggedInCustomer.id,
+          name: customerDetails.name,
+          email: customerDetails.email || loggedInCustomer.email || "",
+          phone: customerDetails.phone,
+          address: customerDetails.address,
+          city: customerDetails.city,
+          postalCode: customerDetails.postalCode,
+        },
+
+        deliveryAddress: {
+          fullName: customerDetails.name,
+          phone: customerDetails.phone,
+          address: customerDetails.address,
+          city: customerDetails.city,
+          postalCode: customerDetails.postalCode,
+        },
+
+        savedAddressId: selectedAddressId || null,
+
+        products: cart.map((item) => ({
+          ...item,
+          quantity: Number(item.quantity),
+          price: Number(item.price),
+          selectedSize: item.selectedSize || "",
+          selectedColor: item.selectedColor || "",
+        })),
+
+        subtotal,
+        shipping,
+
+        discountCode: finalCoupon ? finalCoupon.code : "",
+        discountAmount: finalDiscountAmount,
+        total: finalTotal,
+
+        paymentMethod: "Cash on Delivery",
+        orderDate: new Date().toLocaleString(),
+        status: "Pending",
+        createdAt: serverTimestamp(),
+      };
+
+      // Save order in Firestore
+      await setDoc(doc(db, "orders", orderId), newOrder);
+
+      setOrderNumber(orderId);
+      setCart([]);
+      setOrderPlaced(true);
+    } catch (error) {
+      console.error("Order saving error:", error);
+      alert("Unable to place your order. Please try again.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  // Guest customer ko checkout display na karo
   if (!isLoggedIn) {
     return null;
   }
@@ -446,9 +516,11 @@ function Checkout({ cart, setCart, onBack }) {
           <button
             type="submit"
             className="place-order-btn"
-            disabled={cart.length === 0}
+            disabled={cart.length === 0 || isSaving}
           >
-            Place Order — Rs. {total.toLocaleString("en-PK")}
+            {isSaving
+              ? "Placing Order..."
+              : `Place Order — Rs. ${total.toLocaleString("en-PK")}`}
           </button>
         </form>
 
@@ -479,6 +551,7 @@ function Checkout({ cart, setCart, onBack }) {
             </div>
           ))}
 
+          {/* Firebase Coupon Section */}
           <div className="coupon-box">
             <h4>Have a Discount Code?</h4>
 
@@ -491,7 +564,7 @@ function Checkout({ cart, setCart, onBack }) {
                   setCouponCode(e.target.value);
                   setCouponMessage("");
                 }}
-                disabled={!!appliedCoupon}
+                disabled={!!appliedCoupon || isApplyingCoupon}
               />
 
               {appliedCoupon ? (
@@ -499,8 +572,12 @@ function Checkout({ cart, setCart, onBack }) {
                   Remove
                 </button>
               ) : (
-                <button type="button" onClick={applyCoupon}>
-                  Apply
+                <button
+                  type="button"
+                  onClick={applyCoupon}
+                  disabled={isApplyingCoupon}
+                >
+                  {isApplyingCoupon ? "Checking..." : "Apply"}
                 </button>
               )}
             </div>

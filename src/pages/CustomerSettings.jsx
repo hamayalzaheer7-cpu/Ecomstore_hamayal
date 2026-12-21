@@ -8,7 +8,7 @@ function CustomerSettings() {
   const customer = JSON.parse(
     localStorage.getItem("elan-customer-login") || "null",
   );
-
+  
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");

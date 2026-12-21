@@ -1,35 +1,94 @@
+import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { db } from "../Config/firebase";
 
 function OrderTracking() {
   const { orderId } = useParams();
 
-  // Logged-in customer get karo
+  // Logged-in customer
   const customer = JSON.parse(
     localStorage.getItem("elan-customer-login") || "null",
   );
 
-  // All orders get karo
-  const orders = JSON.parse(localStorage.getItem("elan-orders") || "[]");
+  const [order, setOrder] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  // Order ID match karo aur customer ownership verify karo
-  const order = orders.find((item) => {
-    const savedOrderId = String(item.orderId || item.id);
+  useEffect(() => {
+    if (!customer || (!customer.id && !customer.email)) {
+      setLoading(false);
+      return;
+    }
 
-    const customerId = item.customerId ?? item.customer?.id;
+    let ordersQuery;
 
-    const customerEmail =
-      item.customerEmail || item.email || item.customer?.email;
+    // Customer ID se orders fetch karo
+    if (customer.id) {
+      ordersQuery = query(
+        collection(db, "orders"),
+        where("customerId", "==", customer.id),
+      );
+    } else {
+      ordersQuery = query(
+        collection(db, "orders"),
+        where("email", "==", customer.email),
+      );
+    }
 
-    const belongsToCustomer =
-      customer &&
-      ((customer.id && String(customerId) === String(customer.id)) ||
-        (customer.email &&
-          customerEmail?.toLowerCase() === customer.email.toLowerCase()));
+    const unsubscribe = onSnapshot(
+      ordersQuery,
+      (snapshot) => {
+        const matchingOrder = snapshot.docs
+          .map((orderDoc) => ({
+            ...orderDoc.data(),
+            firestoreId: orderDoc.id,
+          }))
+          .find((item) => {
+            const savedOrderId = String(
+              item.orderId || item.id || item.firestoreId,
+            );
 
-    return savedOrderId === orderId && belongsToCustomer;
-  });
+            return savedOrderId === String(orderId);
+          });
+
+        setOrder(matchingOrder || null);
+        setLoading(false);
+        setError("");
+      },
+      (err) => {
+        console.error("Order tracking error:", err);
+        setError("Unable to load order details. Please try again.");
+        setLoading(false);
+      },
+    );
+
+    return () => unsubscribe();
+  }, [orderId, customer?.id, customer?.email]);
 
   const steps = ["Pending", "Processing", "Shipped", "Delivered"];
+
+  if (loading) {
+    return (
+      <section className="tracking-section">
+        <h2>Loading Order...</h2>
+        <p>Please wait while we fetch your order details.</p>
+      </section>
+    );
+  }
+
+  if (error) {
+    return (
+      <section className="tracking-section">
+        <h2>Something Went Wrong</h2>
+        <p>{error}</p>
+
+        <Link to="/customer-dashboard/orders" className="continue-shopping">
+          Back to My Orders
+        </Link>
+      </section>
+    );
+  }
 
   if (!order) {
     return (
@@ -46,7 +105,6 @@ function OrderTracking() {
 
   // Current order status
   const currentStatus = order.status || "Pending";
-
   const normalizedStatus = currentStatus.toLowerCase();
 
   const currentStep = steps.findIndex(
@@ -54,10 +112,28 @@ function OrderTracking() {
   );
 
   const customerDetails = order.customer || {};
+  const deliveryAddress = order.deliveryAddress || {};
 
-  const orderNumber = order.orderId || order.id;
+  const orderNumber = order.orderId || order.firestoreId;
 
   const orderTotal = Number(order.total || order.totalAmount || 0);
+
+  // Format order date
+  const formatDate = (date) => {
+    if (!date) return "Not available";
+
+    if (date?.toDate) {
+      return date.toDate().toLocaleDateString("en-PK");
+    }
+
+    const formattedDate = new Date(date);
+
+    if (isNaN(formattedDate.getTime())) {
+      return date;
+    }
+
+    return formattedDate.toLocaleDateString("en-PK");
+  };
 
   return (
     <main>
@@ -88,8 +164,7 @@ function OrderTracking() {
           {/* Order Information */}
           <div className="tracking-info">
             <p>
-              <strong>Order Date:</strong>{" "}
-              {order.orderDate || order.date || "Not available"}
+              <strong>Order Date:</strong> {formatDate(order.orderDate)}
             </p>
 
             <p>
@@ -99,7 +174,10 @@ function OrderTracking() {
 
             <p>
               <strong>Customer:</strong>{" "}
-              {customerDetails.name || order.customerName || customer?.name}
+              {customerDetails.name ||
+                order.customerName ||
+                customer?.name ||
+                "Not available"}
             </p>
 
             <p>
@@ -107,18 +185,26 @@ function OrderTracking() {
               {customerDetails.email ||
                 order.customerEmail ||
                 order.email ||
-                customer?.email}
+                customer?.email ||
+                "Not available"}
             </p>
 
             <p>
               <strong>Phone:</strong>{" "}
-              {customerDetails.phone || order.customerPhone || "Not available"}
+              {customerDetails.phone ||
+                order.customerPhone ||
+                order.phone ||
+                "Not available"}
             </p>
 
             <p>
               <strong>Delivery Address:</strong>{" "}
-              {customerDetails.address || "Not available"}
-              {customerDetails.city ? `, ${customerDetails.city}` : ""}
+              {customerDetails.address ||
+                deliveryAddress.address ||
+                "Not available"}
+              {customerDetails.city || deliveryAddress.city
+                ? `, ${customerDetails.city || deliveryAddress.city}`
+                : ""}
             </p>
           </div>
 

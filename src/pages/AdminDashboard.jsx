@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
   Package,
@@ -8,18 +9,74 @@ import {
   Tag,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { collection, onSnapshot } from "firebase/firestore";
+import { db } from "../Config/firebase";
 
 function AdminDashboard() {
-  const products = JSON.parse(localStorage.getItem("elan-products") || "[]");
-  const orders = JSON.parse(localStorage.getItem("elan-orders") || "[]");
+  const [products, setProducts] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(true);
 
+  // Fetch products and orders from Firebase
+  useEffect(() => {
+    const unsubscribeProducts = onSnapshot(
+      collection(db, "products"),
+      (snapshot) => {
+        setProducts(
+          snapshot.docs.map((document) => ({
+            id: document.id,
+            ...document.data(),
+          })),
+        );
+        setLoading(false);
+      },
+      (error) => {
+        console.error("Products fetch error:", error);
+        setLoading(false);
+      },
+    );
+
+    const unsubscribeOrders = onSnapshot(
+      collection(db, "orders"),
+      (snapshot) => {
+        setOrders(
+          snapshot.docs.map((document) => ({
+            id: document.id,
+            ...document.data(),
+          })),
+        );
+      },
+      (error) => {
+        console.error("Orders fetch error:", error);
+      },
+    );
+
+    return () => {
+      unsubscribeProducts();
+      unsubscribeOrders();
+    };
+  }, []);
+
+  // Pending orders
   const pendingOrders = orders.filter(
     (order) => (order.status || "Pending").toLowerCase() === "pending",
   ).length;
 
+  // Total sales excluding cancelled orders
   const totalSales = orders
     .filter((order) => (order.status || "").toLowerCase() !== "cancelled")
-    .reduce((total, order) => total + Number(order.total || 0), 0);
+    .reduce(
+      (total, order) =>
+        total +
+        Number(
+          order.total ??
+            order.grandTotal ??
+            order.totalAmount ??
+            order.amount ??
+            0,
+        ),
+      0,
+    );
 
   return (
     <main className="admin-dashboard-content">
@@ -44,7 +101,7 @@ function AdminDashboard() {
             <Package />
           </div>
           <p>Total Products</p>
-          <h2>{products.length}</h2>
+          <h2>{loading ? "..." : products.length}</h2>
           <span>Products in your store</span>
         </div>
 
@@ -53,7 +110,7 @@ function AdminDashboard() {
             <ShoppingBag />
           </div>
           <p>Total Orders</p>
-          <h2>{orders.length}</h2>
+          <h2>{loading ? "..." : orders.length}</h2>
           <span>Orders received</span>
         </div>
 
@@ -62,7 +119,7 @@ function AdminDashboard() {
             <Clock />
           </div>
           <p>Pending Orders</p>
-          <h2>{pendingOrders}</h2>
+          <h2>{loading ? "..." : pendingOrders}</h2>
           <span>Orders waiting for action</span>
         </div>
 
@@ -71,7 +128,9 @@ function AdminDashboard() {
             <TrendingUp />
           </div>
           <p>Total Sales</p>
-          <h2>Rs. {totalSales.toLocaleString("en-PK")}</h2>
+          <h2>
+            {loading ? "..." : `Rs. ${totalSales.toLocaleString("en-PK")}`}
+          </h2>
           <span>Excluding cancelled orders</span>
         </div>
       </section>
@@ -86,7 +145,6 @@ function AdminDashboard() {
         </div>
 
         <div className="admin-quick-grid">
-          {/* MANAGE PRODUCTS */}
           <Link to="/admin/products" className="admin-quick-card">
             <Package size={25} />
             <h3>Manage Products</h3>
@@ -94,7 +152,6 @@ function AdminDashboard() {
             <span>Open Products →</span>
           </Link>
 
-          {/* EDIT HOMEPAGE */}
           <Link to="/admin/homepage" className="admin-quick-card">
             <Image size={25} />
             <h3>Edit Homepage</h3>
@@ -102,7 +159,6 @@ function AdminDashboard() {
             <span>Open Homepage Editor →</span>
           </Link>
 
-          {/* MANAGE ORDERS */}
           <Link to="/admin/orders" className="admin-quick-card">
             <ShoppingBag size={25} />
             <h3>Manage Orders</h3>
@@ -110,7 +166,6 @@ function AdminDashboard() {
             <span>Open Orders →</span>
           </Link>
 
-          {/* DISCOUNTS - NOW CLICKABLE */}
           <Link to="/admin/discounts" className="admin-quick-card">
             <Tag size={25} />
             <h3>Discounts</h3>
@@ -133,7 +188,11 @@ function AdminDashboard() {
           </Link>
         </div>
 
-        {orders.length === 0 ? (
+        {loading ? (
+          <div className="admin-empty-state">
+            <p>Loading orders...</p>
+          </div>
+        ) : orders.length === 0 ? (
           <div className="admin-empty-state">
             <ShoppingBag size={30} />
             <h3>No orders yet</h3>
@@ -152,12 +211,27 @@ function AdminDashboard() {
               .reverse()
               .slice(0, 5)
               .map((order, index) => (
-                <div className="admin-table-row" key={order.orderId || index}>
-                  <span>#{order.orderId || "N/A"}</span>
-                  <span>{order.customer?.name || "Customer"}</span>
+                <div
+                  className="admin-table-row"
+                  key={order.orderId || order.id || index}
+                >
+                  <span>#{order.orderId || order.id || "N/A"}</span>
+
                   <span>
-                    Rs. {Number(order.total || 0).toLocaleString("en-PK")}
+                    {order.customer?.name || order.customerName || "Customer"}
                   </span>
+
+                  <span>
+                    Rs.{" "}
+                    {Number(
+                      order.total ??
+                        order.grandTotal ??
+                        order.totalAmount ??
+                        order.amount ??
+                        0,
+                    ).toLocaleString("en-PK")}
+                  </span>
+
                   <span className="admin-order-status">
                     {order.status || "Pending"}
                   </span>

@@ -1,38 +1,151 @@
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ShoppingBag, Heart, Package, User, ArrowRight } from "lucide-react";
+
 import { useCart } from "../Components/CartContext";
+import { db } from "../Config/firebase";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
 
 function CustomerDashboard() {
-  const customer = JSON.parse(
-    localStorage.getItem("elan-customer-login") || "{}",
-  );
+  const [customer] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("elan-customer-login") || "{}");
+    } catch {
+      return {};
+    }
+  });
 
-  const allOrders = JSON.parse(localStorage.getItem("elan-orders") || "[]");
-
-  // Actual wishlist CartContext se get karo
   const { wishlist } = useCart();
 
-  // Current customer ke orders filter karo
-  const customerOrders = allOrders.filter(
-    (order) =>
-      String(order.customerId ?? order.customer?.id) === String(customer.id) ||
-      String(
-        order.customerEmail || order.email || order.customer?.email || "",
-      ).toLowerCase() === String(customer.email || "").toLowerCase(),
-  );
+  const [orderSources, setOrderSources] = useState({
+    customerId: [],
+    customerEmail: [],
+    email: [],
+    nestedCustomerId: [],
+  });
+
+  const [loading, setLoading] = useState(true);
+
+  // Fetch only the logged-in customer's orders from Firebase
+  useEffect(() => {
+    const customerId = customer.id;
+    const customerEmail = String(customer.email || "")
+      .trim()
+      .toLowerCase();
+
+    if (!customerId && !customerEmail) {
+      setLoading(false);
+      return;
+    }
+
+    const ordersRef = collection(db, "orders");
+    const unsubscribers = [];
+
+    const listenToOrders = (sourceName, field, value) => {
+      if (!value) return;
+
+      const ordersQuery = query(ordersRef, where(field, "==", value));
+
+      const unsubscribe = onSnapshot(
+        ordersQuery,
+        (snapshot) => {
+          const fetchedOrders = snapshot.docs.map((document) => ({
+            id: document.id,
+            ...document.data(),
+          }));
+
+          setOrderSources((previous) => ({
+            ...previous,
+            [sourceName]: fetchedOrders,
+          }));
+
+          setLoading(false);
+        },
+        (error) => {
+          console.error(`Customer orders fetch error (${field}):`, error);
+          setLoading(false);
+        },
+      );
+
+      unsubscribers.push(unsubscribe);
+    };
+
+    // Support the customer ID and email fields used in orders
+    listenToOrders("customerId", "customerId", customerId);
+
+    listenToOrders("customerEmail", "customerEmail", customerEmail);
+
+    listenToOrders("email", "email", customerEmail);
+
+    listenToOrders("nestedCustomerId", "customer.id", customerId);
+
+    return () => {
+      unsubscribers.forEach((unsubscribe) => unsubscribe());
+    };
+  }, [customer.id, customer.email]);
+
+  // Combine matching orders without duplicates
+  const customerOrders = useMemo(() => {
+    const uniqueOrders = new Map();
+
+    Object.values(orderSources)
+      .flat()
+      .forEach((order) => {
+        uniqueOrders.set(order.id, order);
+      });
+
+    return Array.from(uniqueOrders.values());
+  }, [orderSources]);
+
+  // Convert Firestore dates and normal dates into timestamps
+  const getOrderTime = (order) => {
+    const date = order.createdAt || order.orderDate || order.date;
+
+    if (!date) return 0;
+
+    if (typeof date.toMillis === "function") {
+      return date.toMillis();
+    }
+
+    if (date.seconds) {
+      return date.seconds * 1000;
+    }
+
+    return new Date(date).getTime() || 0;
+  };
+
+  // Format order date
+  const getOrderDate = (order) => {
+    const date = order.createdAt || order.orderDate || order.date;
+
+    if (!date) return "Recent Order";
+
+    const dateValue =
+      typeof date.toDate === "function"
+        ? date.toDate()
+        : date.seconds
+          ? new Date(date.seconds * 1000)
+          : new Date(date);
+
+    if (Number.isNaN(dateValue.getTime())) {
+      return "Recent Order";
+    }
+
+    return dateValue.toLocaleDateString("en-PK", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  };
 
   // Delivered orders count
   const deliveredOrders = customerOrders.filter(
-    (order) => order.status?.toLowerCase() === "delivered",
+    (order) => String(order.status || "").toLowerCase() === "delivered",
   );
 
   // Latest 3 orders
   const recentOrders = [...customerOrders]
-    .sort(
-      (a, b) =>
-        new Date(b.orderDate || b.date || 0) -
-        new Date(a.orderDate || a.date || 0),
-    )
+    .sort((a, b) => getOrderTime(b) - getOrderTime(a))
     .slice(0, 3);
 
   return (
@@ -52,7 +165,7 @@ function CustomerDashboard() {
           </div>
           <div>
             <h3>Total Orders</h3>
-            <h2>{customerOrders.length}</h2>
+            <h2>{loading ? "..." : customerOrders.length}</h2>
           </div>
         </div>
 
@@ -72,7 +185,7 @@ function CustomerDashboard() {
           </div>
           <div>
             <h3>Delivered Orders</h3>
-            <h2>{deliveredOrders.length}</h2>
+            <h2>{loading ? "..." : deliveredOrders.length}</h2>
           </div>
         </div>
 
@@ -111,17 +224,26 @@ function CustomerDashboard() {
           </Link>
         </div>
 
-        {recentOrders.length > 0 ? (
+        {loading ? (
+          <div className="customer-empty">
+            <p>Loading your orders...</p>
+          </div>
+        ) : recentOrders.length > 0 ? (
           recentOrders.map((order) => (
-            <div className="customer-order-row" key={order.id || order.orderId}>
+            <div className="customer-order-row" key={order.id}>
               <div>
                 <h4>Order #{order.orderId || order.id}</h4>
-                <p>{order.orderDate || order.date || "Recent Order"}</p>
+                <p>{getOrderDate(order)}</p>
               </div>
 
               <div>
                 <span>{order.status || "Pending"}</span>
-                <h4>Rs. {Number(order.total || 0).toLocaleString()}</h4>
+                <h4>
+                  Rs.{" "}
+                  {Number(
+                    order.total ?? order.grandTotal ?? order.totalAmount ?? 0,
+                  ).toLocaleString("en-PK")}
+                </h4>
               </div>
 
               <Link

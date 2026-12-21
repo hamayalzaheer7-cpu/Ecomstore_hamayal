@@ -1,10 +1,19 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Tag, Plus, Pencil, Trash2, X } from "lucide-react";
+import {
+  collection,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  doc,
+  onSnapshot,
+} from "firebase/firestore";
+import { db } from "../Config/firebase";
 
 function AdminDiscounts() {
-  const [discounts, setDiscounts] = useState(() =>
-    JSON.parse(localStorage.getItem("elan-discounts") || "[]"),
-  );
+  const [discounts, setDiscounts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState(null);
@@ -17,11 +26,42 @@ function AdminDiscounts() {
     expiry: "",
   });
 
-  const saveDiscounts = (updatedDiscounts) => {
-    setDiscounts(updatedDiscounts);
-    localStorage.setItem("elan-discounts", JSON.stringify(updatedDiscounts));
+  // Current date
+  const getToday = () => {
+    const date = new Date();
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
   };
 
+  const today = getToday();
+
+  // Firebase se real-time discounts fetch karo
+  useEffect(() => {
+    const unsubscribe = onSnapshot(
+      collection(db, "discounts"),
+      (snapshot) => {
+        const firebaseDiscounts = snapshot.docs.map((discountDoc) => ({
+          ...discountDoc.data(),
+          id: discountDoc.id,
+        }));
+
+        setDiscounts(firebaseDiscounts);
+        setLoading(false);
+      },
+      (error) => {
+        console.error("Error fetching discounts:", error);
+        alert("Unable to load coupons from Firebase.");
+        setLoading(false);
+      },
+    );
+
+    return () => unsubscribe();
+  }, []);
+
+  // Form input changes
   const handleChange = (e) => {
     setFormData({
       ...formData,
@@ -29,6 +69,7 @@ function AdminDiscounts() {
     });
   };
 
+  // Reset form
   const resetForm = () => {
     setFormData({
       code: "",
@@ -42,20 +83,28 @@ function AdminDiscounts() {
     setShowForm(false);
   };
 
-  const handleSubmit = (e) => {
+  // Create or update coupon
+  const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (saving) return;
 
     const code = formData.code.trim().toUpperCase();
     const value = Number(formData.value);
     const minOrder = Number(formData.minOrder || 0);
 
-    const duplicate = discounts.some(
-      (discount) =>
-        discount.code.toUpperCase() === code && discount.id !== editId,
-    );
+    if (!code) {
+      alert("Please enter a coupon code.");
+      return;
+    }
 
-    if (duplicate) {
-      alert("This coupon code already exists!");
+    if (!Number.isFinite(value) || value <= 0) {
+      alert("Please enter a valid discount value.");
+      return;
+    }
+
+    if (!Number.isFinite(minOrder) || minOrder < 0) {
+      alert("Please enter a valid minimum order amount.");
       return;
     }
 
@@ -64,61 +113,97 @@ function AdminDiscounts() {
       return;
     }
 
-    const discountData = {
-      ...formData,
-      code,
-      value,
-      minOrder,
-    };
-
-    if (editId) {
-      const updatedDiscounts = discounts.map((discount) =>
-        discount.id === editId ? { ...discount, ...discountData } : discount,
-      );
-
-      saveDiscounts(updatedDiscounts);
-    } else {
-      const newDiscount = {
-        id: Date.now(),
-        ...discountData,
-        active: true,
-      };
-
-      saveDiscounts([...discounts, newDiscount]);
+    if (!formData.expiry || formData.expiry < today) {
+      alert("Please select a valid future expiry date.");
+      return;
     }
 
-    resetForm();
+    // Check duplicate coupon code
+    const duplicate = discounts.some(
+      (discount) =>
+        discount.code?.toUpperCase() === code && discount.id !== editId,
+    );
+
+    if (duplicate) {
+      alert("This coupon code already exists!");
+      return;
+    }
+
+    const discountData = {
+      code,
+      type: formData.type,
+      value,
+      minOrder,
+      expiry: formData.expiry,
+    };
+
+    try {
+      setSaving(true);
+
+      if (editId) {
+        // Update existing coupon
+        await updateDoc(doc(db, "discounts", editId), {
+          ...discountData,
+          updatedAt: new Date(),
+        });
+      } else {
+        // Create new coupon
+        await addDoc(collection(db, "discounts"), {
+          ...discountData,
+          active: true,
+          createdAt: new Date(),
+        });
+      }
+
+      resetForm();
+    } catch (error) {
+      console.error("Error saving coupon:", error);
+      alert("Unable to save coupon. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   };
 
+  // Edit coupon
   const handleEdit = (discount) => {
     setFormData({
-      code: discount.code,
-      type: discount.type,
-      value: discount.value,
-      minOrder: discount.minOrder,
-      expiry: discount.expiry,
+      code: discount.code || "",
+      type: discount.type || "percentage",
+      value: discount.value ?? "",
+      minOrder: discount.minOrder ?? "",
+      expiry: discount.expiry || "",
     });
 
     setEditId(discount.id);
     setShowForm(true);
   };
 
-  const handleDelete = (id) => {
+  // Delete coupon
+  const handleDelete = async (id) => {
     if (window.confirm("Are you sure you want to delete this coupon?")) {
-      saveDiscounts(discounts.filter((discount) => discount.id !== id));
+      try {
+        await deleteDoc(doc(db, "discounts", id));
+      } catch (error) {
+        console.error("Error deleting coupon:", error);
+        alert("Unable to delete coupon. Please try again.");
+      }
     }
   };
 
-  const toggleStatus = (id) => {
-    const updatedDiscounts = discounts.map((discount) =>
-      discount.id === id ? { ...discount, active: !discount.active } : discount,
-    );
-
-    saveDiscounts(updatedDiscounts);
+  // Activate / Deactivate coupon
+  const toggleStatus = async (discount) => {
+    try {
+      await updateDoc(doc(db, "discounts", discount.id), {
+        active: !discount.active,
+        updatedAt: new Date(),
+      });
+    } catch (error) {
+      console.error("Error updating coupon status:", error);
+      alert("Unable to update coupon status.");
+    }
   };
 
-  const today = new Date().toISOString().split("T")[0];
-
+  // Active coupons count
   const activeDiscounts = discounts.filter(
     (discount) => discount.active && discount.expiry >= today,
   ).length;
@@ -142,6 +227,7 @@ function AdminDiscounts() {
         </button>
       </div>
 
+      {/* Summary Cards */}
       <section className="admin-discounts-summary">
         <div>
           <Tag size={22} />
@@ -162,12 +248,13 @@ function AdminDiscounts() {
         </div>
       </section>
 
+      {/* Coupon Form */}
       {showForm && (
         <section className="admin-discount-form-container">
           <div className="admin-discount-form-heading">
             <h3>{editId ? "Edit Coupon" : "Create New Coupon"}</h3>
 
-            <button onClick={resetForm}>
+            <button onClick={resetForm} type="button">
               <X size={21} />
             </button>
           </div>
@@ -238,22 +325,31 @@ function AdminDiscounts() {
             </div>
 
             <div className="admin-discount-form-actions">
-              <button type="button" onClick={resetForm}>
+              <button type="button" onClick={resetForm} disabled={saving}>
                 Cancel
               </button>
 
-              <button type="submit">
-                {editId ? "Update Coupon" : "Save Coupon"}
+              <button type="submit" disabled={saving}>
+                {saving
+                  ? "Saving..."
+                  : editId
+                    ? "Update Coupon"
+                    : "Save Coupon"}
               </button>
             </div>
           </form>
         </section>
       )}
 
+      {/* All Coupons */}
       <section className="admin-discounts-container">
         <h3>All Coupons</h3>
 
-        {discounts.length === 0 ? (
+        {loading ? (
+          <div className="admin-discounts-empty">
+            <p>Loading coupons...</p>
+          </div>
+        ) : discounts.length === 0 ? (
           <div className="admin-discounts-empty">
             <Tag size={35} />
             <h3>No coupons yet</h3>
@@ -304,7 +400,7 @@ function AdminDiscounts() {
                               ? "admin-discount-status active"
                               : "admin-discount-status inactive"
                           }
-                          onClick={() => toggleStatus(discount.id)}
+                          onClick={() => toggleStatus(discount)}
                           disabled={expired}
                         >
                           {expired
@@ -317,11 +413,17 @@ function AdminDiscounts() {
 
                       <td>
                         <div className="admin-discount-actions">
-                          <button onClick={() => handleEdit(discount)}>
+                          <button
+                            onClick={() => handleEdit(discount)}
+                            title="Edit Coupon"
+                          >
                             <Pencil size={17} />
                           </button>
 
-                          <button onClick={() => handleDelete(discount.id)}>
+                          <button
+                            onClick={() => handleDelete(discount.id)}
+                            title="Delete Coupon"
+                          >
                             <Trash2 size={17} />
                           </button>
                         </div>
