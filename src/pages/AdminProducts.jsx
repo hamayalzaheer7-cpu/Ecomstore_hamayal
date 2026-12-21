@@ -778,12 +778,6 @@ function AdminProducts() {
           {/* CLOUDINARY IMAGE UPLOAD */}
           <div className="admin-product-image-field">
             <label>Product Images</label>
-
-            <p>
-              Select one or multiple images from your computer. Images will
-              upload to Cloudinary.
-            </p>
-
             <input
               type="file"
               accept="image/*"
@@ -893,6 +887,7 @@ function AdminProducts() {
               Maximum file size: 5 MB per image. Supported formats depend on
               your Cloudinary upload preset.
             </small>
+
           </div>
 
           {/* STOCK */}
@@ -912,6 +907,7 @@ function AdminProducts() {
           </div>
 
           {/* SIZES */}
+          
           <div className="admin-stock-field">
             <label htmlFor="productSizes">Available Sizes</label>
 

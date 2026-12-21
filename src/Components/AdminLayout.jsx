@@ -14,7 +14,11 @@ import {
   Menu,
   X,
   LogOut,
+  Store,
+  Sparkles,
 } from "lucide-react";
+
+import "./AdminLayout.css";
 
 function AdminLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -76,17 +80,31 @@ function AdminLayout() {
 
   return (
     <div className="admin-layout">
+      {menuOpen && (
+        <div
+          className="admin-sidebar-overlay"
+          onClick={() => setMenuOpen(false)}
+        />
+      )}
+
       <aside
         className={`admin-sidebar ${menuOpen ? "admin-sidebar-open" : ""}`}
       >
         <div className="admin-logo">
+          <div className="admin-logo-icon">
+            <Sparkles size={19} />
+          </div>
+
           <h2>
-            ELAN<span>.</span>
+            ÉLAN<span>.</span>
           </h2>
-          <p>ADMIN PANEL</p>
+
+          <p>ADMINISTRATION</p>
         </div>
 
-        <p className="admin-menu-title">MAIN MENU</p>
+        <div className="admin-sidebar-divider" />
+
+        <p className="admin-menu-title">WORKSPACE</p>
 
         <nav className="admin-navigation">
           {menuItems.map((item) => {
@@ -102,47 +120,65 @@ function AdminLayout() {
                 }
                 onClick={() => setMenuOpen(false)}
               >
-                <Icon size={19} />
+                <span className="admin-nav-icon">
+                  <Icon size={19} strokeWidth={1.8} />
+                </span>
+
                 <span>{item.name}</span>
+
+                <span className="admin-nav-arrow">›</span>
               </NavLink>
             );
           })}
         </nav>
 
         <div className="admin-sidebar-bottom">
-          <span>ÉLAN STUDIO</span>
-          <p>Store Management</p>
+          <div className="admin-sidebar-brand">
+            <div className="admin-sidebar-brand-icon">
+              <Store size={17} />
+            </div>
+
+            <div>
+              <span>ÉLAN STUDIO</span>
+              <p>Store Management</p>
+            </div>
+          </div>
         </div>
       </aside>
 
       <div className="admin-layout-main">
         <header className="admin-topbar">
-          <button
-            className="admin-menu-toggle"
-            onClick={() => setMenuOpen(!menuOpen)}
-            aria-label="Toggle admin menu"
-          >
-            {menuOpen ? <X size={23} /> : <Menu size={23} />}
-          </button>
+          <div className="admin-topbar-left">
+            <button
+              className="admin-menu-toggle"
+              onClick={() => setMenuOpen(!menuOpen)}
+              aria-label="Toggle admin menu"
+            >
+              {menuOpen ? <X size={22} /> : <Menu size={22} />}
+            </button>
 
-          <div>
-            <p>ELAN STUDIO ADMIN</p>
-            <h2>Store Management</h2>
+            <div className="admin-topbar-heading">
+              <p>ÉLAN STUDIO / ADMINISTRATION</p>
+              <h2>Store Management</h2>
+            </div>
           </div>
 
           <div className="admin-topbar-actions">
             <Link to="/" className="admin-store-link">
-              View Store ↗
+              <Store size={16} />
+              <span>View Store</span>
             </Link>
 
             <button className="admin-logout-btn" onClick={handleLogout}>
               <LogOut size={17} />
-              Logout
+              <span>Logout</span>
             </button>
           </div>
         </header>
 
-        <Outlet />
+        <main className="admin-page-content">
+          <Outlet />
+        </main>
       </div>
     </div>
   );

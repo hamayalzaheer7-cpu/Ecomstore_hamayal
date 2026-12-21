@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Search, ShoppingBag, Eye, X } from "lucide-react";
+import { Search, ShoppingBag, Eye, X, Check } from "lucide-react";
 
 import {
   collection,
@@ -28,7 +28,35 @@ function AdminOrders() {
     "Cancelled",
   ];
 
-  // Fetch orders live from Firestore
+  const statusColors = {
+    Pending: {
+      background: "#fff4df",
+      color: "#b7791f",
+      border: "#f3d69b",
+    },
+    Processing: {
+      background: "#e9efff",
+      color: "#4c65ae",
+      border: "#cbd7fa",
+    },
+    Shipped: {
+      background: "#e8f4f4",
+      color: "#347d80",
+      border: "#c3e3e2",
+    },
+    Delivered: {
+      background: "#e6f2e8",
+      color: "#3d7950",
+      border: "#c5dfca",
+    },
+    Cancelled: {
+      background: "#fff0ed",
+      color: "#bb554b",
+      border: "#f3ccc5",
+    },
+  };
+
+  // Fetch orders live from Firebase
   useEffect(() => {
     const unsubscribe = onSnapshot(
       collection(db, "orders"),
@@ -64,32 +92,24 @@ function AdminOrders() {
     return () => unsubscribe();
   }, []);
 
-  // Update order status in Firestore
-  const updateStatus = async (orderId, newStatus) => {
-    if (!orderId || updatingOrder) return;
+  // Update order status in Firebase
+  const updateStatus = async (order, newStatus) => {
+    if (!order?.firestoreId || updatingOrder) return;
 
-    const order = orders.find(
-      (item) => String(item.orderId || item.firestoreId) === String(orderId),
-    );
+    if ((order.status || "Pending") === newStatus) return;
 
-    if (!order) {
-      alert("Order not found.");
-      return;
-    }
-
-    const documentId = order.firestoreId || order.orderId;
+    const documentId = order.firestoreId;
 
     try {
-      setUpdatingOrder(String(orderId));
+      setUpdatingOrder(documentId);
 
-      await updateDoc(doc(db, "orders", String(documentId)), {
+      await updateDoc(doc(db, "orders", documentId), {
         status: newStatus,
         updatedAt: serverTimestamp(),
       });
 
       setSelectedOrder((previous) =>
-        previous &&
-        String(previous.orderId || previous.firestoreId) === String(orderId)
+        previous?.firestoreId === documentId
           ? { ...previous, status: newStatus }
           : previous,
       );
@@ -101,9 +121,10 @@ function AdminOrders() {
     }
   };
 
+  // Format price
   const formatPrice = (price) => Number(price || 0).toLocaleString("en-PK");
 
-  // Calculate subtotal for older orders
+  // Calculate subtotal
   const getSubtotal = (order) => {
     if (order.subtotal !== undefined) {
       return Number(order.subtotal);
@@ -118,7 +139,7 @@ function AdminOrders() {
     );
   };
 
-  // Support old and new order customer fields
+  // Customer information
   const getCustomerName = (order) =>
     order.customer?.name || order.customerName || "Customer";
 
@@ -134,6 +155,55 @@ function AdminOrders() {
   const getCustomerCity = (order) =>
     order.customer?.city || order.deliveryAddress?.city || "N/A";
 
+  // Status buttons
+  const renderStatusButtons = (order) => {
+    const currentStatus = order.status || "Pending";
+    const isUpdating = updatingOrder === order.firestoreId;
+
+    return (
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          gap: "6px",
+          minWidth: "220px",
+        }}
+      >
+        {statuses.map((status) => {
+          const active = currentStatus === status;
+          const colors = statusColors[status];
+
+          return (
+            <button
+              key={status}
+              type="button"
+              disabled={isUpdating || active}
+              onClick={() => updateStatus(order, status)}
+              title={`Set status to ${status}`}
+              style={{
+                border: `1px solid ${active ? colors.border : "#e6ebe5"}`,
+                borderRadius: "20px",
+                padding: "7px 10px",
+                fontSize: "10px",
+                fontWeight: "700",
+                cursor: active || isUpdating ? "default" : "pointer",
+                background: active ? colors.background : "#ffffff",
+                color: active ? colors.color : "#7c8980",
+                opacity: isUpdating ? 0.55 : 1,
+                transition: "all 0.2s ease",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {active && <Check size={11} style={{ marginRight: 3 }} />}
+              {isUpdating && active ? "Updating..." : status}
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
+  // Search and status filter
   const filteredOrders = orders.filter((order) => {
     const customerName = getCustomerName(order);
     const orderId = String(order.orderId || order.firestoreId || "");
@@ -150,6 +220,7 @@ function AdminOrders() {
 
   return (
     <main className="admin-orders-page">
+      {/* Page Heading */}
       <div className="admin-orders-heading">
         <div>
           <p>ÉLAN STUDIO / MANAGEMENT</p>
@@ -166,6 +237,7 @@ function AdminOrders() {
         </div>
       </div>
 
+      {/* Summary */}
       <section className="admin-orders-summary">
         <div>
           <span>Total Orders</span>
@@ -198,6 +270,7 @@ function AdminOrders() {
         </div>
       </section>
 
+      {/* Orders Table */}
       <section className="admin-orders-container">
         <div className="admin-orders-toolbar">
           <div className="admin-orders-search">
@@ -247,7 +320,7 @@ function AdminOrders() {
                   <th>Customer</th>
                   <th>Date</th>
                   <th>Total</th>
-                  <th>Status</th>
+                  <th>Update Status</th>
                   <th>Details</th>
                 </tr>
               </thead>
@@ -263,28 +336,7 @@ function AdminOrders() {
 
                     <td>Rs. {formatPrice(order.total)}</td>
 
-                    <td>
-                      <select
-                        className="admin-order-status-select"
-                        value={order.status || "Pending"}
-                        disabled={
-                          updatingOrder ===
-                          String(order.orderId || order.firestoreId)
-                        }
-                        onChange={(e) =>
-                          updateStatus(
-                            order.orderId || order.firestoreId,
-                            e.target.value,
-                          )
-                        }
-                      >
-                        {statuses.map((status) => (
-                          <option key={status} value={status}>
-                            {status}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
+                    <td>{renderStatusButtons(order)}</td>
 
                     <td>
                       <button
@@ -302,6 +354,7 @@ function AdminOrders() {
         )}
       </section>
 
+      {/* Order Details Modal */}
       {selectedOrder && (
         <div
           className="admin-order-modal-overlay"
@@ -322,6 +375,7 @@ function AdminOrders() {
               </button>
             </div>
 
+            {/* Customer Information */}
             <div className="admin-order-detail-section">
               <h3>Customer Information</h3>
 
@@ -353,6 +407,7 @@ function AdminOrders() {
               </p>
             </div>
 
+            {/* Products */}
             <div className="admin-order-detail-section">
               <h3>Products</h3>
 
@@ -391,6 +446,7 @@ function AdminOrders() {
               )}
             </div>
 
+            {/* Payment and Delivery */}
             <div className="admin-order-detail-section">
               <h3>Payment & Delivery</h3>
 
@@ -422,27 +478,20 @@ function AdminOrders() {
                 <strong>Total:</strong> Rs. {formatPrice(selectedOrder.total)}
               </p>
 
-              <label>Update Order Status</label>
+              <div style={{ marginTop: "22px" }}>
+                <label
+                  style={{
+                    display: "block",
+                    color: "#3d5a4c",
+                    fontWeight: "700",
+                    marginBottom: "12px",
+                  }}
+                >
+                  Update Order Status
+                </label>
 
-              <select
-                value={selectedOrder.status || "Pending"}
-                disabled={
-                  updatingOrder ===
-                  String(selectedOrder.orderId || selectedOrder.firestoreId)
-                }
-                onChange={(e) =>
-                  updateStatus(
-                    selectedOrder.orderId || selectedOrder.firestoreId,
-                    e.target.value,
-                  )
-                }
-              >
-                {statuses.map((status) => (
-                  <option key={status} value={status}>
-                    {status}
-                  </option>
-                ))}
-              </select>
+                {renderStatusButtons(selectedOrder)}
+              </div>
             </div>
 
             <button
