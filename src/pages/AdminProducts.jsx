@@ -13,6 +13,7 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 
+import { Upload, X } from "lucide-react";
 import { db } from "../Config/firebase";
 
 const defaultProducts = [
@@ -76,7 +77,7 @@ const initialForm = {
   price: "",
   discountPercent: "0",
   image: "",
-  imagesText: "",
+  images: [],
   description: "",
   tags: [],
   stock: "10",
@@ -84,15 +85,6 @@ const initialForm = {
   colorsText: "",
   featured: false,
   showOnStore: true,
-};
-
-const getFormImages = (form) => {
-  const additionalImages = form.imagesText
-    .split(/\n|,/)
-    .map((image) => image.trim())
-    .filter(Boolean);
-
-  return [...new Set([form.image.trim(), ...additionalImages].filter(Boolean))];
 };
 
 function AdminProducts() {
@@ -106,7 +98,6 @@ function AdminProducts() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  // CLOUDINARY STATES
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
 
@@ -119,11 +110,7 @@ function AdminProducts() {
           .filter((category) => category.isHidden !== true)
           .map((category) => category.name)
           .filter(Boolean)
-      : [
-          ...new Set(
-            products.map((product) => product.category).filter(Boolean),
-          ),
-        ];
+      : [...new Set(products.map((product) => product.category).filter(Boolean))];
 
   // LOAD PRODUCTS AND MIGRATE OLD DATA
   useEffect(() => {
@@ -146,7 +133,7 @@ function AdminProducts() {
 
             try {
               oldProducts = JSON.parse(
-                localStorage.getItem("elan-products") || "[]",
+                localStorage.getItem("elan-products") || "[]"
               );
             } catch {
               oldProducts = [];
@@ -177,8 +164,7 @@ function AdminProducts() {
                 stock: Number(product.stock ?? 10),
                 sizes: Array.isArray(product.sizes) ? product.sizes : [],
                 colors: Array.isArray(product.colors) ? product.colors : [],
-                featured:
-                  product.featured === true || product.isFeatured === true,
+                featured: product.featured === true || product.isFeatured === true,
                 showOnStore:
                   product.showOnStore !== false && product.isHidden !== true,
                 images:
@@ -192,8 +178,7 @@ function AdminProducts() {
 
             batch.set(migrationRef, {
               completed: true,
-              source:
-                oldProducts.length > 0 ? "localStorage" : "defaultProducts",
+              source: oldProducts.length > 0 ? "localStorage" : "defaultProducts",
               completedAt: serverTimestamp(),
             });
 
@@ -218,8 +203,7 @@ function AdminProducts() {
 
               return {
                 ...data,
-                id:
-                  data.id ?? (Number.isNaN(fallbackId) ? item.id : fallbackId),
+                id: data.id ?? (Number.isNaN(fallbackId) ? item.id : fallbackId),
                 discountPercent: Number(data.discountPercent || 0),
                 stock: Number(data.stock ?? 10),
                 sizes: Array.isArray(data.sizes) ? data.sizes : [],
@@ -244,7 +228,7 @@ function AdminProducts() {
             console.log("Products Listener Error:", firebaseError);
             setError("Unable to load products from Firebase.");
             setLoading(false);
-          },
+          }
         );
       } catch (firebaseError) {
         console.log("Load Products Error:", firebaseError);
@@ -253,7 +237,7 @@ function AdminProducts() {
           setError(
             firebaseError.code === "permission-denied"
               ? "Firebase permission denied. Check Firestore Rules."
-              : "Unable to connect to Firebase.",
+              : "Unable to connect to Firebase."
           );
 
           setLoading(false);
@@ -283,7 +267,7 @@ function AdminProducts() {
       },
       (firebaseError) => {
         console.log("Categories Listener Error:", firebaseError);
-      },
+      }
     );
 
     return () => unsubscribe();
@@ -301,40 +285,30 @@ function AdminProducts() {
     }
   }, [categories, products, editId, form.category]);
 
-  // CLOUDINARY IMAGE UPLOAD
+  // CLOUDINARY MULTIPLE IMAGE UPLOAD
   const handleImageUpload = async (e) => {
     const files = Array.from(e.target.files || []);
-
-    // Allow selecting the same image again later
     e.target.value = "";
 
     if (files.length === 0) return;
 
     if (!cloudName || !uploadPreset) {
-      setError(
-        "Cloudinary configuration missing. Please check your .env file.",
-      );
+      setError("Cloudinary configuration missing. Please check your .env file.");
       return;
     }
 
-    const invalidFile = files.find((file) => !file.type.startsWith("image/"));
-
-    if (invalidFile) {
+    if (files.some((file) => !file.type.startsWith("image/"))) {
       setError("Please select image files only.");
       return;
     }
 
-    const oversizedFile = files.find((file) => file.size > 5 * 1024 * 1024);
-
-    if (oversizedFile) {
+    if (files.some((file) => file.size > 5 * 1024 * 1024)) {
       setError("Each image must be smaller than 5 MB.");
       return;
     }
 
     const totalBytes = files.reduce((total, file) => total + file.size, 0);
-
     let completedBytes = 0;
-    const uploadedUrls = [];
 
     setUploading(true);
     setUploadProgress(0);
@@ -344,23 +318,23 @@ function AdminProducts() {
       const uploadPromises = files.map((file) => {
         return new Promise((resolve, reject) => {
           const xhr = new XMLHttpRequest();
-
-          const uploadUrl = `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`;
-
           const data = new FormData();
 
           data.append("file", file);
           data.append("upload_preset", uploadPreset);
           data.append("folder", "elan_products");
 
-          xhr.open("POST", uploadUrl);
+          xhr.open(
+            "POST",
+            `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`
+          );
 
           xhr.upload.addEventListener("progress", (event) => {
             if (event.lengthComputable) {
               const currentTotal = completedBytes + event.loaded;
 
               setUploadProgress(
-                Math.min(99, Math.round((currentTotal / totalBytes) * 100)),
+                Math.min(99, Math.round((currentTotal / totalBytes) * 100))
               );
             }
           });
@@ -375,14 +349,11 @@ function AdminProducts() {
               return;
             }
 
-            if (xhr.status >= 200 && xhr.status < 300) {
+            if (xhr.status >= 200 && xhr.status < 300 && response.secure_url) {
               completedBytes += file.size;
-              uploadedUrls.push(response.secure_url);
               resolve(response.secure_url);
             } else {
-              reject(
-                new Error(response.error?.message || "Image upload failed."),
-              );
+              reject(new Error(response.error?.message || "Image upload failed."));
             }
           };
 
@@ -394,19 +365,13 @@ function AdminProducts() {
         });
       });
 
-      await Promise.all(uploadPromises);
+      const uploadedUrls = await Promise.all(uploadPromises);
 
-      setForm((previous) => {
-        const existingImages = getFormImages(previous);
-
-        const allImages = [...new Set([...existingImages, ...uploadedUrls])];
-
-        return {
-          ...previous,
-          image: allImages[0] || "",
-          imagesText: allImages.slice(1).join("\n"),
-        };
-      });
+      setForm((previous) => ({
+        ...previous,
+        images: [...new Set([...previous.images, ...uploadedUrls])],
+        image: previous.images[0] || uploadedUrls[0] || "",
+      }));
 
       setUploadProgress(100);
       setError("");
@@ -418,19 +383,19 @@ function AdminProducts() {
     }
   };
 
-  // REMOVE SELECTED IMAGE FROM PRODUCT FORM
+  // REMOVE IMAGE
   const handleRemoveImage = (indexToRemove) => {
-    const currentImages = getFormImages(form);
+    setForm((previous) => {
+      const remainingImages = previous.images.filter(
+        (_, index) => index !== indexToRemove
+      );
 
-    const remainingImages = currentImages.filter(
-      (_, index) => index !== indexToRemove,
-    );
-
-    setForm((previous) => ({
-      ...previous,
-      image: remainingImages[0] || "",
-      imagesText: remainingImages.slice(1).join("\n"),
-    }));
+      return {
+        ...previous,
+        images: remainingImages,
+        image: remainingImages[0] || "",
+      };
+    });
   };
 
   // ADD TAG
@@ -440,7 +405,7 @@ function AdminProducts() {
     if (!newTag) return;
 
     const alreadyExists = form.tags.some(
-      (tag) => tag.toLowerCase() === newTag.toLowerCase(),
+      (tag) => tag.toLowerCase() === newTag.toLowerCase()
     );
 
     if (alreadyExists) {
@@ -501,12 +466,7 @@ function AdminProducts() {
       return;
     }
 
-    if (
-      !form.name.trim() ||
-      !form.price ||
-      !form.image.trim() ||
-      !form.category
-    ) {
+    if (!form.name.trim() || !form.price || !form.image || !form.category) {
       alert("Please fill in all required fields and upload a main image.");
       return;
     }
@@ -534,23 +494,15 @@ function AdminProducts() {
       return;
     }
 
-    const allImages = getFormImages(form);
-
     const sizes = [
       ...new Set(
-        form.sizesText
-          .split(",")
-          .map((size) => size.trim())
-          .filter(Boolean),
+        form.sizesText.split(",").map((size) => size.trim()).filter(Boolean)
       ),
     ];
 
     const colors = [
       ...new Set(
-        form.colorsText
-          .split(",")
-          .map((color) => color.trim())
-          .filter(Boolean),
+        form.colorsText.split(",").map((color) => color.trim()).filter(Boolean)
       ),
     ];
 
@@ -566,8 +518,8 @@ function AdminProducts() {
         category: form.category,
         price,
         discountPercent: discountValue,
-        image: allImages[0],
-        images: allImages,
+        image: form.images[0],
+        images: form.images,
         description: form.description.trim(),
         tags: form.tags,
         stock: stockValue,
@@ -600,7 +552,7 @@ function AdminProducts() {
       setError(
         firebaseError.code === "permission-denied"
           ? "You do not have permission to save products."
-          : "Unable to save product. Please try again.",
+          : "Unable to save product. Please try again."
       );
     } finally {
       setSaving(false);
@@ -627,15 +579,13 @@ function AdminProducts() {
       category: product.category || "",
       price: product.price ?? "",
       discountPercent: String(product.discountPercent || 0),
-      image: productImages[0] || product.image || "",
-      imagesText: productImages.slice(1).join("\n"),
+      image: productImages[0] || "",
+      images: productImages,
       description: product.description || "",
       tags: oldTags,
       stock: String(product.stock ?? 10),
       sizesText: Array.isArray(product.sizes) ? product.sizes.join(", ") : "",
-      colorsText: Array.isArray(product.colors)
-        ? product.colors.join(", ")
-        : "",
+      colorsText: Array.isArray(product.colors) ? product.colors.join(", ") : "",
       featured: product.featured === true || product.isFeatured === true,
       showOnStore: product.showOnStore !== false && product.isHidden !== true,
     });
@@ -644,16 +594,13 @@ function AdminProducts() {
     setEditId(product.id);
     setUploadProgress(0);
 
-    window.scrollTo({
-      top: 0,
-      behavior: "smooth",
-    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   // DELETE PRODUCT
   const handleDelete = async (id) => {
     const confirmDelete = window.confirm(
-      "Are you sure you want to delete this product?",
+      "Are you sure you want to delete this product?"
     );
 
     if (!confirmDelete) return;
@@ -684,15 +631,13 @@ function AdminProducts() {
       alert(
         currentlyVisible
           ? "Product hidden from store."
-          : "Product is now visible on store.",
+          : "Product is now visible on store."
       );
     } catch (firebaseError) {
       console.log("Product Visibility Error:", firebaseError);
       setError("Unable to change product visibility.");
     }
   };
-
-  const selectedImages = getFormImages(form);
 
   return (
     <main className="admin-products-page">
@@ -704,319 +649,259 @@ function AdminProducts() {
 
       {/* PRODUCT FORM */}
       <section className="admin-form-section">
-        <h3>{editId !== null ? "Edit Product" : "Add New Product"}</h3>
+        <div className="admin-product-form-heading">
+          <div>
+            <h3>{editId !== null ? "Edit Product" : "Add New Product"}</h3>
+            <p>Enter product details below.</p>
+          </div>
+        </div>
 
         <form onSubmit={handleSubmit} className="admin-product-form">
-          <input
-            type="text"
-            placeholder="Product Name"
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            required
-          />
-
-          <select
-            value={form.category}
-            onChange={(e) => setForm({ ...form, category: e.target.value })}
-            required
-            disabled={categoryNames.length === 0}
-          >
-            {categoryNames.length === 0 ? (
-              <option value="">No categories available</option>
-            ) : (
-              categoryNames.map((category) => (
-                <option key={category} value={category}>
-                  {category}
-                </option>
-              ))
-            )}
-          </select>
-
-          <input
-            type="number"
-            placeholder="Product Price"
-            min="1"
-            value={form.price}
-            onChange={(e) => setForm({ ...form, price: e.target.value })}
-            required
-          />
-
-          {/* DISCOUNT */}
-          <div className="admin-discount-field">
-            <label htmlFor="discountPercent">Discount Percentage (%)</label>
-
-            <input
-              id="discountPercent"
-              type="number"
-              placeholder="Enter discount"
-              min="0"
-              max="100"
-              step="1"
-              value={form.discountPercent}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  discountPercent: e.target.value,
-                })
-              }
-            />
-
-            {originalPrice > 0 &&
-              Number.isFinite(discount) &&
-              discount >= 0 &&
-              discount <= 100 && (
-                <p className="admin-discount-preview">
-                  {discount > 0
-                    ? `Discounted Price: Rs. ${Math.round(
-                        previewPrice,
-                      ).toLocaleString("en-PK")} (${discount}% OFF)`
-                    : "No discount applied."}
-                </p>
-              )}
-          </div>
-
-          {/* CLOUDINARY IMAGE UPLOAD */}
-          <div className="admin-product-image-field">
-            <label>Product Images</label>
-            <input
-              type="file"
-              accept="image/*"
-              multiple
-              onChange={handleImageUpload}
-              disabled={uploading}
-            />
-
-            {uploading && (
-              <div style={{ marginTop: "12px" }}>
-                <p>Uploading images: {uploadProgress}%</p>
-
-                <div
-                  style={{
-                    width: "100%",
-                    height: "10px",
-                    background: "#e5e5e5",
-                    borderRadius: "20px",
-                    overflow: "hidden",
-                  }}
-                >
-                  <div
-                    style={{
-                      width: `${uploadProgress}%`,
-                      height: "100%",
-                      background: "#3d5a4c",
-                      transition: "width 0.2s ease",
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {selectedImages.length > 0 && (
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))",
-                  gap: "12px",
-                  marginTop: "15px",
-                }}
-              >
-                {selectedImages.map((image, index) => (
-                  <div
-                    key={`${image}-${index}`}
-                    style={{
-                      border: "1px solid #ddd",
-                      borderRadius: "8px",
-                      padding: "8px",
-                      minWidth: 0,
-                    }}
-                  >
-                    <img
-                      src={image}
-                      alt={`Product preview ${index + 1}`}
-                      style={{
-                        width: "100%",
-                        height: "110px",
-                        objectFit: "cover",
-                        borderRadius: "6px",
-                      }}
-                      onError={(e) => {
-                        e.currentTarget.style.display = "none";
-                      }}
-                    />
-
-                    <p style={{ fontSize: "12px", margin: "6px 0" }}>
-                      {index === 0 ? "Main Image" : `Image ${index + 1}`}
-                    </p>
-
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveImage(index)}
-                      disabled={uploading}
-                      style={{
-                        width: "100%",
-                        padding: "6px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <p style={{ fontSize: "13px", marginTop: "10px" }}>
-              You can also enter image URLs manually below if needed.
-            </p>
-
-            <input
-              type="text"
-              placeholder="Main image URL"
-              value={form.image}
-              onChange={(e) => setForm({ ...form, image: e.target.value })}
-            />
-
-            <textarea
-              rows="3"
-              placeholder="Additional image URLs (one per line)"
-              value={form.imagesText}
-              onChange={(e) => setForm({ ...form, imagesText: e.target.value })}
-            />
-
-            <small>
-              Maximum file size: 5 MB per image. Supported formats depend on
-              your Cloudinary upload preset.
-            </small>
-
-          </div>
-
-          {/* STOCK */}
-          <div className="admin-stock-field">
-            <label htmlFor="productStock">Available Stock</label>
-
-            <input
-              id="productStock"
-              type="number"
-              min="0"
-              step="1"
-              placeholder="Available quantity"
-              value={form.stock}
-              onChange={(e) => setForm({ ...form, stock: e.target.value })}
-              required
-            />
-          </div>
-
-          {/* SIZES */}
-          
-          <div className="admin-stock-field">
-            <label htmlFor="productSizes">Available Sizes</label>
-
-            <input
-              id="productSizes"
-              type="text"
-              placeholder="Example: S, M, L, XL"
-              value={form.sizesText}
-              onChange={(e) => setForm({ ...form, sizesText: e.target.value })}
-            />
-          </div>
-
-          {/* COLOURS */}
-          <div className="admin-stock-field">
-            <label htmlFor="productColors">Available Colours</label>
-
-            <input
-              id="productColors"
-              type="text"
-              placeholder="Example: Black, White, Beige"
-              value={form.colorsText}
-              onChange={(e) => setForm({ ...form, colorsText: e.target.value })}
-            />
-          </div>
-
-          {/* DESCRIPTION */}
-          <textarea
-            placeholder="Product Description"
-            rows="4"
-            value={form.description}
-            onChange={(e) => setForm({ ...form, description: e.target.value })}
-          />
-
-          {/* TAGS */}
-          <div className="admin-tags-field">
-            <label>Product Tags</label>
-
-            <p>Add labels such as NEW, TRENDING, BEST SELLER or SALE.</p>
-
-            <div className="admin-tag-input-row">
+          <div className="admin-form-grid">
+            {/* PRODUCT NAME */}
+            <div className="admin-product-field">
+              <label>Product Name *</label>
               <input
                 type="text"
-                placeholder="Enter a tag"
-                value={tagInput}
-                onChange={(e) => setTagInput(e.target.value)}
-                onKeyDown={handleTagKeyDown}
+                placeholder="Enter product name"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                required
+              />
+            </div>
+
+            {/* CATEGORY */}
+            <div className="admin-product-field">
+              <label>Category *</label>
+              <select
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+                required
+                disabled={categoryNames.length === 0}
+              >
+                {categoryNames.length === 0 ? (
+                  <option value="">No categories available</option>
+                ) : (
+                  categoryNames.map((category) => (
+                    <option key={category} value={category}>
+                      {category}
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+
+            {/* PRICE */}
+            <div className="admin-product-field">
+              <label>Product Price (Rs.) *</label>
+              <input
+                type="number"
+                min="1"
+                placeholder="Enter price"
+                value={form.price}
+                onChange={(e) => setForm({ ...form, price: e.target.value })}
+                required
+              />
+            </div>
+
+            {/* DISCOUNT */}
+            <div className="admin-product-field">
+              <label>Discount (%)</label>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                placeholder="0"
+                value={form.discountPercent}
+                onChange={(e) =>
+                  setForm({ ...form, discountPercent: e.target.value })
+                }
               />
 
-              <button
-                type="button"
-                onClick={handleAddTag}
-                disabled={!tagInput.trim()}
-              >
-                Add Tag
-              </button>
-            </div>
-
-            <div className="admin-selected-tags">
-              {form.tags.length > 0 ? (
-                form.tags.map((tag) => (
-                  <span className="admin-selected-tag" key={tag}>
-                    {tag}
-
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveTag(tag)}
-                      title={`Remove ${tag}`}
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))
-              ) : (
-                <small>No tags added yet.</small>
+              {originalPrice > 0 && discount >= 0 && discount <= 100 && (
+                <small className="admin-discount-preview">
+                  {discount > 0
+                    ? `Final Price: Rs. ${Math.round(previewPrice).toLocaleString("en-PK")} (${discount}% OFF)`
+                    : "No discount applied"}
+                </small>
               )}
             </div>
+
+            {/* STOCK */}
+            <div className="admin-product-field">
+              <label>Available Stock</label>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                placeholder="Enter quantity"
+                value={form.stock}
+                onChange={(e) => setForm({ ...form, stock: e.target.value })}
+                required
+              />
+            </div>
+
+            {/* SIZES */}
+            <div className="admin-product-field">
+              <label>Available Sizes</label>
+              <input
+                type="text"
+                placeholder="S, M, L, XL"
+                value={form.sizesText}
+                onChange={(e) => setForm({ ...form, sizesText: e.target.value })}
+              />
+            </div>
+
+            {/* COLOURS */}
+            <div className="admin-product-field">
+              <label>Available Colours</label>
+              <input
+                type="text"
+                placeholder="Black, White, Beige"
+                value={form.colorsText}
+                onChange={(e) => setForm({ ...form, colorsText: e.target.value })}
+              />
+            </div>
+
+            {/* TAGS */}
+            <div className="admin-product-field">
+              <label>Product Tags</label>
+
+              <div className="admin-tag-input-row">
+                <input
+                  type="text"
+                  placeholder="Enter tag"
+                  value={tagInput}
+                  onChange={(e) => setTagInput(e.target.value)}
+                  onKeyDown={handleTagKeyDown}
+                />
+
+                <button
+                  type="button"
+                  onClick={handleAddTag}
+                  disabled={!tagInput.trim()}
+                >
+                  Add
+                </button>
+              </div>
+
+              <div className="admin-selected-tags">
+                {form.tags.length > 0 ? (
+                  form.tags.map((tag) => (
+                    <span className="admin-selected-tag" key={tag}>
+                      {tag}
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveTag(tag)}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))
+                ) : (
+                  <small>No tags added yet.</small>
+                )}
+              </div>
+            </div>
+
+            {/* PRODUCT IMAGES */}
+            <div className="admin-product-field admin-product-images-field">
+              <label>Product Images *</label>
+
+              <label className="admin-product-upload-btn">
+                <Upload size={16} />
+                {uploading ? "Uploading Images..." : "Choose Images"}
+
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  hidden
+                  onChange={handleImageUpload}
+                  disabled={uploading}
+                />
+              </label>
+
+              {uploading && (
+                <div className="admin-upload-progress">
+                  <p>Uploading images: {uploadProgress}%</p>
+                  <div className="admin-upload-track">
+                    <div style={{ width: `${uploadProgress}%` }} />
+                  </div>
+                </div>
+              )}
+
+              {form.images.length > 0 && (
+                <div className="admin-image-preview-grid">
+                  {form.images.map((image, index) => (
+                    <div
+                      className="admin-image-preview"
+                      key={`${image}-${index}`}
+                    >
+                      <img
+                        src={image}
+                        alt={`Product ${index + 1}`}
+                        onError={(e) => {
+                          e.currentTarget.style.display = "none";
+                        }}
+                      />
+
+                      <p>{index === 0 ? "Main Image" : `Image ${index + 1}`}</p>
+
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveImage(index)}
+                        disabled={uploading}
+                      >
+                        <X size={14} />
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <small>Upload multiple images. Maximum 5 MB per image.</small>
+            </div>
+
+            {/* DESCRIPTION */}
+            <div className="admin-product-field">
+              <label>Product Description</label>
+              <textarea
+                rows="3"
+                placeholder="Write product description..."
+                value={form.description}
+                onChange={(e) =>
+                  setForm({ ...form, description: e.target.value })
+                }
+              />
+            </div>
+
+            {/* OPTIONS */}
+            <div className="admin-product-options">
+              <label className="admin-product-option">
+                <input
+                  type="checkbox"
+                  checked={form.featured}
+                  onChange={(e) =>
+                    setForm({ ...form, featured: e.target.checked })
+                  }
+                />
+                <span>Show in Featured Products</span>
+              </label>
+
+              <label className="admin-product-option">
+                <input
+                  type="checkbox"
+                  checked={form.showOnStore}
+                  onChange={(e) =>
+                    setForm({ ...form, showOnStore: e.target.checked })
+                  }
+                />
+                <span>Visible on Customer Website</span>
+              </label>
+            </div>
           </div>
-
-          {/* FEATURED */}
-          <label className="admin-product-option">
-            <input
-              type="checkbox"
-              checked={form.featured}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  featured: e.target.checked,
-                })
-              }
-            />
-
-            <span>Show in Featured Products</span>
-          </label>
-
-          {/* VISIBILITY */}
-          <label className="admin-product-option">
-            <input
-              type="checkbox"
-              checked={form.showOnStore}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  showOnStore: e.target.checked,
-                })
-              }
-            />
-
-            <span>Visible on Customer Website</span>
-          </label>
 
           {/* BUTTONS */}
           <div className="admin-form-buttons">
@@ -1068,11 +953,11 @@ function AdminProducts() {
                   : [];
 
               const productDiscount = Number(product.discountPercent || 0);
-
-              const hasDiscount = productDiscount > 0 && productDiscount <= 100;
+              const hasDiscount =
+                productDiscount > 0 && productDiscount <= 100;
 
               const discountedPrice = Math.round(
-                Number(product.price) * (1 - productDiscount / 100),
+                Number(product.price) * (1 - productDiscount / 100)
               );
 
               const isVisible =
@@ -1100,11 +985,9 @@ function AdminProducts() {
                           <strong>
                             Rs. {discountedPrice.toLocaleString("en-PK")}
                           </strong>
-
                           <del>
                             Rs. {Number(product.price).toLocaleString("en-PK")}
                           </del>
-
                           <span>{productDiscount}% OFF</span>
                         </>
                       ) : (
@@ -1147,7 +1030,9 @@ function AdminProducts() {
                     )}
 
                     <div className="admin-product-actions">
-                      <button onClick={() => handleEdit(product)}>Edit</button>
+                      <button type="button" onClick={() => handleEdit(product)}>
+                        Edit
+                      </button>
 
                       <button
                         type="button"

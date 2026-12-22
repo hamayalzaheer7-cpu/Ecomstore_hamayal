@@ -1,9 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-
 import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
-
-import { doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { doc, setDoc, serverTimestamp, onSnapshot } from "firebase/firestore";
+import {
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  LockKeyhole,
+  Mail,
+  Phone,
+  UserRound,
+  UserPlus,
+} from "lucide-react";
 
 import { auth, db } from "../Config/firebase";
 
@@ -14,18 +22,33 @@ function CustomerSignup() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [storeName, setStoreName] = useState("ÉLAN STUDIO");
 
   const navigate = useNavigate();
   const location = useLocation();
 
+  useEffect(() => {
+    const unsubscribe = onSnapshot(
+      doc(db, "settings", "storeSettings"),
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const data = snapshot.data();
+          setStoreName(data.storeName || "ÉLAN STUDIO");
+        }
+      },
+      (err) => console.error("Store settings error:", err),
+    );
+
+    return () => unsubscribe();
+  }, []);
+
   const handleSignup = async (e) => {
     e.preventDefault();
-
     setError("");
     setLoading(true);
 
     try {
-      // 1. Create customer account in Firebase Authentication
       const userCredential = await createUserWithEmailAndPassword(
         auth,
         email.trim().toLowerCase(),
@@ -34,12 +57,10 @@ function CustomerSignup() {
 
       const user = userCredential.user;
 
-      // 2. Save customer name in Firebase Authentication profile
       await updateProfile(user, {
         displayName: name.trim(),
       });
 
-      // 3. Save customer details in common users collection
       await setDoc(doc(db, "users", user.uid), {
         uid: user.uid,
         name: name.trim(),
@@ -50,41 +71,35 @@ function CustomerSignup() {
         createdAt: serverTimestamp(),
       });
 
-      // 4. Automatically login after signup
-      localStorage.setItem(
-        "elan-customer-login",
-        JSON.stringify({
-          id: user.uid,
-          name: name.trim(),
-          email: user.email,
-          phone: phone.trim(),
-          role: "customer",
-        }),
-      );
+      const customer = {
+        id: user.uid,
+        name: name.trim(),
+        email: user.email,
+        phone: phone.trim(),
+        role: "customer",
+      };
 
-      // 5. Update Navbar and CartContext
+      localStorage.setItem("elan-customer-login", JSON.stringify(customer));
       window.dispatchEvent(new Event("customer-login-updated"));
 
-      // 6. Redirect to previous page
       const destination = location.state?.from || "/customer-dashboard";
-
       navigate(destination, { replace: true });
-    } catch (error) {
-      console.log("Signup Error:", error.code, error.message);
+    } catch (err) {
+      console.error("Customer Signup Error:", err);
 
-      if (error.code === "auth/email-already-in-use") {
+      if (err.code === "auth/email-already-in-use") {
         setError("This email is already registered.");
-      } else if (error.code === "auth/invalid-email") {
+      } else if (err.code === "auth/invalid-email") {
         setError("Please enter a valid email address.");
-      } else if (error.code === "auth/weak-password") {
+      } else if (err.code === "auth/weak-password") {
         setError("Password must be at least 6 characters.");
-      } else if (error.code === "auth/network-request-failed") {
+      } else if (err.code === "auth/network-request-failed") {
         setError("Network error. Please check your internet connection.");
-      } else if (error.code === "permission-denied") {
+      } else if (err.code === "permission-denied") {
         setError("Database permission denied. Please check Firebase Rules.");
       } else {
         setError(
-          "Something went wrong. Your account may have been created, but your profile could not be saved. Please check Firebase.",
+          "Something went wrong. Please try again or check your Firebase settings.",
         );
       }
     } finally {
@@ -93,69 +108,135 @@ function CustomerSignup() {
   };
 
   return (
-    <div className="admin-login-page">
-      <form className="admin-login-form" onSubmit={handleSignup}>
-        <h2>
-          ELAN<span>.</span>
-        </h2>
-
-        <p>Create Your Account</p>
-
-        <label>Full Name</label>
-        <input
-          type="text"
-          placeholder="Enter your full name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          required
-        />
-
-        <label>Email Address</label>
-        <input
-          type="email"
-          placeholder="Enter your email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-
-        <label>Phone Number</label>
-        <input
-          type="tel"
-          placeholder="03XXXXXXXXX"
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          required
-        />
-
-        <label>Password</label>
-        <input
-          type="password"
-          placeholder="Create a password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          minLength={6}
-          required
-        />
-
-        {error && <p className="admin-login-error">{error}</p>}
-
-        <button type="submit" disabled={loading}>
-          {loading ? "Creating Account..." : "Create Account"}
-        </button>
-
-        <p>
-          Already have an account?{" "}
-          <Link to="/customer-login" state={location.state}>
-            Login
+    <main className="customer-auth-page">
+      <section className="customer-auth-card customer-auth-signup-card">
+        <div className="customer-auth-visual customer-auth-signup-visual">
+          <Link to="/" className="customer-auth-back">
+            <ArrowLeft size={17} />
+            Back to store
           </Link>
-        </p>
-      </form>
 
-      <Link to="/" className="back-home">
-        ← Back to Home
-      </Link>
-    </div>
+          <div className="customer-auth-visual-content">
+            <span className="customer-auth-eyebrow">A LITTLE MORE YOU</span>
+            <h1>Make room for your next favourite.</h1>
+            <p>
+              Create your account to save the pieces you love and keep
+              everything about your shopping journey in one place.
+            </p>
+            <div className="customer-auth-visual-line" />
+            <span className="customer-auth-visual-brand">{storeName}</span>
+          </div>
+        </div>
+
+        <div className="customer-auth-content">
+          <Link to="/" className="customer-auth-mobile-brand">
+            {storeName}
+          </Link>
+
+          <div className="customer-auth-icon">
+            <UserPlus size={23} />
+          </div>
+
+          <span className="customer-auth-eyebrow">JOIN OUR COMMUNITY</span>
+          <h2>Create your account</h2>
+          <p className="customer-auth-subtitle">
+            Fill in your details to get started.
+          </p>
+
+          <form className="customer-auth-form" onSubmit={handleSignup}>
+            <label htmlFor="customer-signup-name">Full name</label>
+            <div className="customer-auth-input-wrap">
+              <UserRound size={18} />
+              <input
+                id="customer-signup-name"
+                type="text"
+                placeholder="Enter your full name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                autoComplete="name"
+                required
+              />
+            </div>
+
+            <label htmlFor="customer-signup-email">Email address</label>
+            <div className="customer-auth-input-wrap">
+              <Mail size={18} />
+              <input
+                id="customer-signup-email"
+                type="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="email"
+                required
+              />
+            </div>
+
+            <label htmlFor="customer-signup-phone">Phone number</label>
+            <div className="customer-auth-input-wrap">
+              <Phone size={18} />
+              <input
+                id="customer-signup-phone"
+                type="tel"
+                placeholder="03XXXXXXXXX"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                autoComplete="tel"
+                required
+              />
+            </div>
+
+            <label htmlFor="customer-signup-password">Password</label>
+            <div className="customer-auth-input-wrap">
+              <LockKeyhole size={18} />
+              <input
+                id="customer-signup-password"
+                type={showPassword ? "text" : "password"}
+                placeholder="Create a password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="new-password"
+                minLength={6}
+                required
+              />
+              <button
+                type="button"
+                className="customer-auth-password-toggle"
+                onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
+
+            {error && (
+              <p className="customer-auth-error" role="alert">
+                {error}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              className="customer-auth-submit"
+              disabled={loading}
+            >
+              {loading ? "Creating account..." : "Create Account"}
+            </button>
+          </form>
+
+          <p className="customer-auth-switch">
+            Already have an account?{" "}
+            <Link to="/customer-login" state={location.state}>
+              Sign in
+            </Link>
+          </p>
+
+          <p className="customer-auth-bottom-note">
+            Your style journey begins here.
+          </p>
+        </div>
+      </section>
+    </main>
   );
 }
 

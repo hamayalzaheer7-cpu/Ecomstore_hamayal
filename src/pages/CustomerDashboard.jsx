@@ -1,270 +1,391 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ShoppingBag, Heart, Package, User, ArrowRight } from "lucide-react";
+import {
+  ShoppingBag,
+  Heart,
+  Package,
+  UserRound,
+  ArrowRight,
+  Clock,
+  CheckCircle2,
+  Truck,
+  ShoppingCart,
+} from "lucide-react";
 
 import { useCart } from "../Components/CartContext";
-import { db } from "../Config/firebase";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { db } from "../Config/firebase";
 
 function CustomerDashboard() {
-  const [customer] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem("elan-customer-login") || "{}");
-    } catch {
-      return {};
-    }
-  });
-
-  const { wishlist } = useCart();
-
-  const [orderSources, setOrderSources] = useState({
-    customerId: [],
-    customerEmail: [],
-    email: [],
-    nestedCustomerId: [],
-  });
-
+  const [customer, setCustomer] = useState(null);
+  const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Fetch only the logged-in customer's orders from Firebase
-  useEffect(() => {
-    const customerId = customer.id;
-    const customerEmail = String(customer.email || "")
-      .trim()
-      .toLowerCase();
+  const { cart, wishlist } = useCart();
 
-    if (!customerId && !customerEmail) {
+  useEffect(() => {
+    const savedCustomer = localStorage.getItem("elan-customer-login");
+
+    if (savedCustomer) {
+      try {
+        setCustomer(JSON.parse(savedCustomer));
+      } catch (error) {
+        console.error("Customer data error:", error);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!customer) {
       setLoading(false);
       return;
     }
 
-    const ordersRef = collection(db, "orders");
+    const queries = [];
+
+    if (customer.id) {
+      queries.push(
+        query(collection(db, "orders"), where("customerId", "==", customer.id)),
+      );
+
+      queries.push(
+        query(
+          collection(db, "orders"),
+          where("customer.id", "==", customer.id),
+        ),
+      );
+    }
+
+    if (customer.email) {
+      queries.push(
+        query(
+          collection(db, "orders"),
+          where("customerEmail", "==", customer.email),
+        ),
+      );
+
+      queries.push(
+        query(collection(db, "orders"), where("email", "==", customer.email)),
+      );
+    }
+
+    if (queries.length === 0) {
+      setLoading(false);
+      return;
+    }
+
+    const results = {};
     const unsubscribers = [];
 
-    const listenToOrders = (sourceName, field, value) => {
-      if (!value) return;
-
-      const ordersQuery = query(ordersRef, where(field, "==", value));
-
+    queries.forEach((ordersQuery, index) => {
       const unsubscribe = onSnapshot(
         ordersQuery,
         (snapshot) => {
-          const fetchedOrders = snapshot.docs.map((document) => ({
-            id: document.id,
-            ...document.data(),
+          results[index] = snapshot.docs.map((doc) => ({
+            id: doc.id,
+            ...doc.data(),
           }));
 
-          setOrderSources((previous) => ({
-            ...previous,
-            [sourceName]: fetchedOrders,
-          }));
+          const allOrders = Object.values(results).flat();
 
+          const uniqueOrders = Array.from(
+            new Map(allOrders.map((order) => [order.id, order])).values(),
+          );
+
+          uniqueOrders.sort((a, b) => {
+            const dateA = a.createdAt?.toDate
+              ? a.createdAt.toDate()
+              : new Date(a.createdAt || 0);
+
+            const dateB = b.createdAt?.toDate
+              ? b.createdAt.toDate()
+              : new Date(b.createdAt || 0);
+
+            return dateB - dateA;
+          });
+
+          setOrders(uniqueOrders);
           setLoading(false);
         },
         (error) => {
-          console.error(`Customer orders fetch error (${field}):`, error);
+          console.error("Orders loading error:", error);
           setLoading(false);
         },
       );
 
       unsubscribers.push(unsubscribe);
-    };
-
-    // Support the customer ID and email fields used in orders
-    listenToOrders("customerId", "customerId", customerId);
-
-    listenToOrders("customerEmail", "customerEmail", customerEmail);
-
-    listenToOrders("email", "email", customerEmail);
-
-    listenToOrders("nestedCustomerId", "customer.id", customerId);
+    });
 
     return () => {
       unsubscribers.forEach((unsubscribe) => unsubscribe());
     };
-  }, [customer.id, customer.email]);
+  }, [customer]);
 
-  // Combine matching orders without duplicates
-  const customerOrders = useMemo(() => {
-    const uniqueOrders = new Map();
+  const deliveredOrders = useMemo(() => {
+    return orders.filter(
+      (order) => String(order.status || "").toLowerCase() === "delivered",
+    ).length;
+  }, [orders]);
 
-    Object.values(orderSources)
-      .flat()
-      .forEach((order) => {
-        uniqueOrders.set(order.id, order);
-      });
+  const recentOrders = orders.slice(0, 3);
 
-    return Array.from(uniqueOrders.values());
-  }, [orderSources]);
+  const getOrderDate = (date) => {
+    if (!date) return "Date unavailable";
 
-  // Convert Firestore dates and normal dates into timestamps
-  const getOrderTime = (order) => {
-    const date = order.createdAt || order.orderDate || order.date;
+    const orderDate = date?.toDate ? date.toDate() : new Date(date);
 
-    if (!date) return 0;
-
-    if (typeof date.toMillis === "function") {
-      return date.toMillis();
+    if (Number.isNaN(orderDate.getTime())) {
+      return "Date unavailable";
     }
 
-    if (date.seconds) {
-      return date.seconds * 1000;
-    }
-
-    return new Date(date).getTime() || 0;
-  };
-
-  // Format order date
-  const getOrderDate = (order) => {
-    const date = order.createdAt || order.orderDate || order.date;
-
-    if (!date) return "Recent Order";
-
-    const dateValue =
-      typeof date.toDate === "function"
-        ? date.toDate()
-        : date.seconds
-          ? new Date(date.seconds * 1000)
-          : new Date(date);
-
-    if (Number.isNaN(dateValue.getTime())) {
-      return "Recent Order";
-    }
-
-    return dateValue.toLocaleDateString("en-PK", {
+    return orderDate.toLocaleDateString("en-PK", {
       day: "numeric",
       month: "short",
       year: "numeric",
     });
   };
 
-  // Delivered orders count
-  const deliveredOrders = customerOrders.filter(
-    (order) => String(order.status || "").toLowerCase() === "delivered",
-  );
+  const getOrderTotal = (order) => {
+    return Number(order.totalAmount ?? order.total ?? order.grandTotal ?? 0);
+  };
 
-  // Latest 3 orders
-  const recentOrders = [...customerOrders]
-    .sort((a, b) => getOrderTime(b) - getOrderTime(a))
-    .slice(0, 3);
+  const getStatusClass = (status) => {
+    const value = String(status || "Pending").toLowerCase();
+
+    if (value === "delivered") return "delivered";
+    if (value === "cancelled") return "cancelled";
+    if (value === "shipped" || value === "dispatched") return "shipped";
+    if (value === "processing") return "processing";
+
+    return "pending";
+  };
+
+  const firstName = customer?.name
+    ? customer.name.trim().split(" ")[0]
+    : "there";
+
+  const stats = [
+    {
+      title: "Total Orders",
+      value: orders.length,
+      icon: ShoppingBag,
+      color: "green",
+      link: "/customer-dashboard/orders",
+    },
+    {
+      title: "Delivered",
+      value: deliveredOrders,
+      icon: CheckCircle2,
+      color: "blue",
+      link: "/customer-dashboard/orders",
+    },
+    {
+      title: "Wishlist Items",
+      value: wishlist?.length || 0,
+      icon: Heart,
+      color: "pink",
+      link: "/customer-dashboard/wishlist",
+    },
+    {
+      title: "Cart Items",
+      value:
+        cart?.reduce((total, item) => total + Number(item.quantity || 1), 0) ||
+        0,
+      icon: ShoppingCart,
+      color: "orange",
+      link: "/cart",
+    },
+  ];
 
   return (
-    <main className="admin-dashboard customer-dashboard">
-      <div className="admin-dashboard-heading">
+    <div className="customer-dashboard-page">
+      {/* Welcome Section */}
+      <section className="customer-dashboard-welcome">
         <div>
-          <h1>My Dashboard</h1>
-          <p>Welcome back, {customer.name || "Customer"}!</p>
+          <span className="customer-dashboard-eyebrow">
+            YOUR PERSONAL SPACE
+          </span>
+
+          <h1>Welcome back, {firstName}!</h1>
+
+          <p>
+            Manage your orders, explore your wishlist and keep track of your
+            shopping journey.
+          </p>
+
+          <Link to="/new-arrivals" className="customer-dashboard-shop-btn">
+            Explore Collection
+            <ArrowRight size={17} />
+          </Link>
         </div>
-      </div>
+
+        <div className="customer-welcome-icon">
+          <ShoppingBag size={76} strokeWidth={1} />
+        </div>
+      </section>
 
       {/* Dashboard Statistics */}
-      <div className="admin-stats-grid">
-        <div className="admin-stat-card">
-          <div className="admin-stat-icon">
-            <ShoppingBag />
-          </div>
+      <section className="customer-dashboard-stats">
+        <div className="customer-section-heading">
           <div>
-            <h3>Total Orders</h3>
-            <h2>{loading ? "..." : customerOrders.length}</h2>
+            <span>OVERVIEW</span>
+            <h2>Your Activity</h2>
           </div>
         </div>
 
-        <div className="admin-stat-card">
-          <div className="admin-stat-icon">
-            <Heart />
-          </div>
-          <div>
-            <h3>Wishlist Items</h3>
-            <h2>{wishlist.length}</h2>
-          </div>
-        </div>
+        <div className="customer-stats-grid">
+          {stats.map((stat) => {
+            const Icon = stat.icon;
 
-        <div className="admin-stat-card">
-          <div className="admin-stat-icon">
-            <Package />
-          </div>
-          <div>
-            <h3>Delivered Orders</h3>
-            <h2>{loading ? "..." : deliveredOrders.length}</h2>
-          </div>
-        </div>
+            return (
+              <Link
+                to={stat.link}
+                className="customer-stat-card"
+                key={stat.title}
+              >
+                <div className={`customer-stat-icon ${stat.color}`}>
+                  <Icon size={22} />
+                </div>
 
-        <div className="admin-stat-card">
-          <div className="admin-stat-icon">
-            <User />
-          </div>
-          <div>
-            <h3>My Account</h3>
-            <h2>Active</h2>
-          </div>
-        </div>
-      </div>
+                <div className="customer-stat-info">
+                  <p>{stat.title}</p>
+                  <h3>{stat.value}</h3>
+                </div>
 
-      {/* Welcome Section */}
-      <div className="customer-welcome-card">
-        <div>
-          <h2>Hello, {customer.name || "Customer"}!</h2>
-          <p>
-            Manage your orders, explore your wishlist and keep your account
-            details updated.
-          </p>
+                <ArrowRight size={17} className="customer-stat-arrow" />
+              </Link>
+            );
+          })}
         </div>
-
-        <Link to="/new-arrivals">
-          Explore Collection <ArrowRight size={18} />
-        </Link>
-      </div>
+      </section>
 
       {/* Recent Orders */}
       <section className="customer-recent-orders">
-        <div className="customer-section-heading">
-          <h2>Recent Orders</h2>
+        <div className="customer-section-heading customer-orders-heading">
+          <div>
+            <span>YOUR PURCHASES</span>
+            <h2>Recent Orders</h2>
+          </div>
+
           <Link to="/customer-dashboard/orders">
-            View All <ArrowRight size={16} />
+            View All Orders
+            <ArrowRight size={16} />
           </Link>
         </div>
 
         {loading ? (
-          <div className="customer-empty">
+          <div className="customer-dashboard-empty">
+            <div className="customer-loading-spinner"></div>
             <p>Loading your orders...</p>
           </div>
         ) : recentOrders.length > 0 ? (
-          recentOrders.map((order) => (
-            <div className="customer-order-row" key={order.id}>
-              <div>
-                <h4>Order #{order.orderId || order.id}</h4>
-                <p>{getOrderDate(order)}</p>
-              </div>
+          <div className="customer-recent-orders-list">
+            {recentOrders.map((order) => (
+              <div className="customer-recent-order" key={order.id}>
+                <div className="customer-order-icon">
+                  <Package size={23} />
+                </div>
 
-              <div>
-                <span>{order.status || "Pending"}</span>
-                <h4>
-                  Rs.{" "}
-                  {Number(
-                    order.total ?? order.grandTotal ?? order.totalAmount ?? 0,
-                  ).toLocaleString("en-PK")}
-                </h4>
-              </div>
+                <div className="customer-order-main">
+                  <h3>Order #{order.orderNumber || order.id.slice(0, 8)}</h3>
 
-              <Link
-                to={`/track-order/${encodeURIComponent(
-                  order.orderId || order.id,
-                )}`}
-              >
-                Track Order
-              </Link>
-            </div>
-          ))
+                  <p>
+                    <Clock size={14} />
+                    {getOrderDate(order.createdAt)}
+                  </p>
+                </div>
+
+                <div className="customer-order-total">
+                  <span>Order Total</span>
+                  <strong>
+                    Rs. {getOrderTotal(order).toLocaleString("en-PK")}
+                  </strong>
+                </div>
+
+                <span
+                  className={`customer-order-status ${getStatusClass(
+                    order.status,
+                  )}`}
+                >
+                  {order.status || "Pending"}
+                </span>
+
+                <Link
+                  to={`/track-order/${order.orderNumber || order.id}`}
+                  className="customer-order-view"
+                  title="Track Order"
+                >
+                  <ArrowRight size={18} />
+                </Link>
+              </div>
+            ))}
+          </div>
         ) : (
-          <div className="customer-empty">
-            <ShoppingBag size={35} />
-            <h3>No Orders Yet</h3>
-            <p>Your recent orders will appear here.</p>
-            <Link to="/new-arrivals">Start Shopping</Link>
+          <div className="customer-dashboard-empty">
+            <div className="customer-empty-icon">
+              <ShoppingBag size={30} />
+            </div>
+
+            <h3>No orders yet</h3>
+
+            <p>
+              Your shopping journey starts here. Explore our latest collection
+              and find something you love.
+            </p>
+
+            <Link to="/new-arrivals">
+              Start Shopping
+              <ArrowRight size={16} />
+            </Link>
           </div>
         )}
       </section>
-    </main>
+
+      {/* Quick Links */}
+      <section className="customer-quick-links">
+        <div className="customer-section-heading">
+          <div>
+            <span>SHORTCUTS</span>
+            <h2>Quick Access</h2>
+          </div>
+        </div>
+
+        <div className="customer-quick-links-grid">
+          <Link to="/customer-dashboard/profile">
+            <div className="customer-quick-icon">
+              <UserRound size={22} />
+            </div>
+            <div>
+              <h3>My Profile</h3>
+              <p>Manage your personal details</p>
+            </div>
+            <ArrowRight size={18} />
+          </Link>
+
+          <Link to="/customer-dashboard/wishlist">
+            <div className="customer-quick-icon">
+              <Heart size={22} />
+            </div>
+            <div>
+              <h3>My Wishlist</h3>
+              <p>View your saved products</p>
+            </div>
+            <ArrowRight size={18} />
+          </Link>
+
+          <Link to="/customer-dashboard/orders">
+            <div className="customer-quick-icon">
+              <Truck size={22} />
+            </div>
+            <div>
+              <h3>My Orders</h3>
+              <p>Check your order history</p>
+            </div>
+            <ArrowRight size={18} />
+          </Link>
+        </div>
+      </section>
+    </div>
   );
 }
 

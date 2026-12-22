@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { User, Mail, Phone, Save } from "lucide-react";
+import { User, Mail, Phone, Save, ShieldCheck } from "lucide-react";
 
 function CustomerProfile() {
   const loggedInCustomer = JSON.parse(
@@ -32,22 +32,18 @@ function CustomerProfile() {
   const handleSave = (e) => {
     e.preventDefault();
 
-    // Customers ka existing data get karo
     const updatedCustomers = JSON.parse(
       localStorage.getItem("elan-customers") || "[]",
     );
 
-    // Current customer ka profile update karo
     const updatedList = updatedCustomers.map((customer) =>
       customer.id === loggedInCustomer.id
         ? { ...customer, ...profile }
         : customer,
     );
 
-    // Updated customers save karo
     localStorage.setItem("elan-customers", JSON.stringify(updatedList));
 
-    // Logged-in customer ki information bhi update karo
     localStorage.setItem(
       "elan-customer-login",
       JSON.stringify({
@@ -57,77 +53,115 @@ function CustomerProfile() {
       }),
     );
 
+    window.dispatchEvent(new Event("customer-login-updated"));
     setSaved(true);
   };
 
   return (
-    <main className="admin-dashboard customer-profile-page">
-      <div className="admin-dashboard-heading">
+    <main className="customer-profile-page">
+      <section className="customer-profile-banner">
         <div>
-          <p>ÉLAN STUDIO / MY ACCOUNT</p>
+          <span className="customer-profile-eyebrow">
+            MY ACCOUNT / PERSONAL DETAILS
+          </span>
           <h1>My Profile</h1>
-          <span>Manage your personal information.</span>
-        </div>
-        <User size={28} />
-      </div>
-
-      <form className="customer-profile-form" onSubmit={handleSave}>
-        <div className="customer-profile-avatar">
-          <User size={35} />
+          <p>Keep your personal information up to date.</p>
         </div>
 
-        <h2>Personal Information</h2>
-        <p>Update your account details below.</p>
+        <div className="customer-profile-banner-icon">
+          <User size={32} />
+        </div>
+      </section>
 
-        <label>Full Name</label>
-        <div className="customer-profile-input">
-          <User size={19} />
-          <input
-            type="text"
-            name="name"
-            value={profile.name}
-            onChange={handleChange}
-            placeholder="Enter your name"
-            required
-          />
+      <section className="customer-profile-content">
+        <div className="customer-profile-intro">
+          <div className="customer-profile-intro-icon">
+            <ShieldCheck size={22} />
+          </div>
+          <div>
+            <h2>Personal Information</h2>
+            <p>Manage your account details in one place.</p>
+          </div>
         </div>
 
-        <label>Email Address</label>
-        <div className="customer-profile-input">
-          <Mail size={19} />
-          <input
-            type="email"
-            name="email"
-            value={profile.email}
-            onChange={handleChange}
-            placeholder="Enter your email"
-            required
-          />
-        </div>
+        <form className="customer-profile-form" onSubmit={handleSave}>
+          <div className="customer-profile-avatar">
+            {profile.name ? (
+              profile.name.charAt(0).toUpperCase()
+            ) : (
+              <User size={32} />
+            )}
+          </div>
 
-        <label>Phone Number</label>
-        <div className="customer-profile-input">
-          <Phone size={19} />
-          <input
-            type="tel"
-            name="phone"
-            value={profile.phone}
-            onChange={handleChange}
-            placeholder="Enter your phone number"
-          />
-        </div>
+          <div className="customer-profile-fields">
+            <div className="customer-profile-field">
+              <label htmlFor="profile-name">Full Name</label>
+              <div className="customer-profile-input">
+                <User size={19} />
+                <input
+                  id="profile-name"
+                  type="text"
+                  name="name"
+                  value={profile.name}
+                  onChange={handleChange}
+                  placeholder="Enter your full name"
+                  required
+                />
+              </div>
+            </div>
 
-        <button type="submit" className="customer-profile-save">
-          <Save size={18} />
-          Save Changes
-        </button>
+            <div className="customer-profile-field">
+              <label htmlFor="profile-email">Email Address</label>
+              <div className="customer-profile-input">
+                <Mail size={19} />
+                <input
+                  id="profile-email"
+                  type="email"
+                  name="email"
+                  value={profile.email}
+                  onChange={handleChange}
+                  placeholder="Enter your email address"
+                  required
+                />
+              </div>
+            </div>
 
-        {saved && (
-          <p className="customer-profile-success">
-            Profile updated successfully!
-          </p>
-        )}
-      </form>
+            <div className="customer-profile-field">
+              <label htmlFor="profile-phone">Phone Number</label>
+              <div className="customer-profile-input">
+                <Phone size={19} />
+                <input
+                  id="profile-phone"
+                  type="tel"
+                  name="phone"
+                  value={profile.phone}
+                  onChange={handleChange}
+                  placeholder="Enter your phone number"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="customer-profile-form-footer">
+            <p>
+              <ShieldCheck size={16} />
+              Your information is stored with your account.
+            </p>
+
+            <button type="submit" className="customer-profile-save">
+              <Save size={18} />
+              Save Changes
+            </button>
+          </div>
+
+          {saved && (
+            <p className="customer-profile-success">
+              <ShieldCheck size={18} />
+              Profile updated successfully!
+            </p>
+          )}
+        </form>
+      </section>
     </main>
   );
 }

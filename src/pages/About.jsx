@@ -1,4 +1,8 @@
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
+import { doc, onSnapshot } from "firebase/firestore";
+import { db } from "../Config/firebase";
+
 import {
   Heart,
   Sparkles,
@@ -9,11 +13,31 @@ import {
 } from "lucide-react";
 
 function About() {
+  const [brandName, setBrandName] = useState("ÉLAN STUDIO");
+
+  // LOAD DYNAMIC STORE NAME
+  useEffect(() => {
+    const unsubscribe = onSnapshot(
+      doc(db, "settings", "storeSettings"),
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const settings = snapshot.data();
+          setBrandName(settings.storeName?.trim() || "ÉLAN STUDIO");
+        }
+      },
+      (error) => {
+        console.log("About Settings Error:", error);
+      }
+    );
+
+    return () => unsubscribe();
+  }, []);
+
   return (
     <main className="about-page">
       {/* Hero Section */}
       <section className="about-heading">
-        <p className="about-label">WELCOME TO ÉLAN STUDIO</p>
+        <p className="about-label">WELCOME TO {brandName.toUpperCase()}</p>
         <h1>Fashion That Feels Like You.</h1>
         <p>
           Discover your style, express your personality and feel confident in
@@ -25,7 +49,7 @@ function About() {
       {/* Our Story */}
       <section className="about-story">
         <div className="about-image">
-          <img src="/images/jewllery.jpg" alt="ÉLAN Studio Collection" />
+          <img src="/images/jewllery.jpg" alt={`${brandName} Collection`} />
         </div>
 
         <div className="about-content">
@@ -33,7 +57,7 @@ function About() {
           <h2>More Than Just Fashion</h2>
 
           <p>
-            ÉLAN STUDIO is an online fashion destination created for people who
+            {brandName} is an online fashion destination created for people who
             love expressing themselves through style. We believe fashion is more
             than clothing — it's a way to show who you are.
           </p>
@@ -44,7 +68,7 @@ function About() {
             enjoyable.
           </p>
 
-          <span className="about-signature">ÉLAN STUDIO ♡</span>
+          <span className="about-signature">{brandName} ♡</span>
         </div>
       </section>
 
@@ -78,8 +102,10 @@ function About() {
 
       {/* Why Choose Us */}
       <section className="about-why">
-        <p className="about-label">THE ÉLAN EXPERIENCE</p>
-        <h2>Why Choose ÉLAN Studio?</h2>
+        <p className="about-label">
+          THE {brandName.toUpperCase()} EXPERIENCE
+        </p>
+        <h2>Why Choose {brandName}?</h2>
         <p className="about-section-text">
           We focus on making every part of your shopping journey special.
         </p>

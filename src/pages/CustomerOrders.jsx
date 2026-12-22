@@ -1,8 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ShoppingBag, Package, Truck } from "lucide-react";
+import {
+  ShoppingBag,
+  Package,
+  Truck,
+  CalendarDays,
+  ArrowRight,
+  ReceiptText,
+  Clock3,
+} from "lucide-react";
 
 import { collection, onSnapshot, query, where } from "firebase/firestore";
+
 import { db } from "../Config/firebase";
 
 function CustomerOrders() {
@@ -71,13 +80,9 @@ function CustomerOrders() {
       unsubscribers.push(unsubscribe);
     };
 
-    // Check all supported customer fields
     listenToOrders("customerId", "customerId", customerId);
-
     listenToOrders("customerEmail", "customerEmail", customerEmail);
-
     listenToOrders("email", "email", customerEmail);
-
     listenToOrders("nestedCustomerId", "customer.id", customerId);
 
     return () => {
@@ -133,12 +138,18 @@ function CustomerOrders() {
       return "Not available";
     }
 
-    return formattedDate.toLocaleDateString("en-PK");
+    return formattedDate.toLocaleDateString("en-PK", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
   };
 
   // Status CSS class
   const getStatusClass = (status) => {
-    return (status || "Pending").toLowerCase().replace(/\s+/g, "-");
+    return String(status || "Pending")
+      .toLowerCase()
+      .replace(/\s+/g, "-");
   };
 
   // Delivered orders count
@@ -146,115 +157,203 @@ function CustomerOrders() {
     (order) => String(order.status || "").toLowerCase() === "delivered",
   ).length;
 
+  // Total amount spent
+  const totalSpent = customerOrders.reduce(
+    (total, order) =>
+      total + Number(order.total ?? order.totalAmount ?? order.grandTotal ?? 0),
+    0,
+  );
+
   return (
-    <main className="admin-dashboard customer-orders-page">
-      <div className="admin-dashboard-heading">
+    <main className="customer-orders-page">
+      {/* Page Heading */}
+      <section className="customer-orders-banner">
         <div>
-          <p>ÉLAN STUDIO / MY ACCOUNT</p>
+          <span className="customer-orders-eyebrow">YOUR SHOPPING HISTORY</span>
+
           <h1>My Orders</h1>
-          <span>View and track your shopping orders.</span>
+
+          <p>
+            Keep track of your purchases and stay updated on your deliveries.
+          </p>
         </div>
 
-        <ShoppingBag size={28} />
-      </div>
+        <div className="customer-orders-banner-icon">
+          <ReceiptText size={66} strokeWidth={1.1} />
+        </div>
+      </section>
 
       {/* Orders Summary */}
-      <div className="customer-orders-summary">
-        <div>
-          <Package size={22} />
-          <span>Total Orders</span>
-          <h2>{loading ? "..." : customerOrders.length}</h2>
+      <section className="customer-orders-summary">
+        <div className="customer-order-summary-card">
+          <div className="customer-summary-icon green">
+            <Package size={22} />
+          </div>
+
+          <div>
+            <span>Total Orders</span>
+            <h2>{loading ? "..." : customerOrders.length}</h2>
+          </div>
         </div>
 
-        <div>
-          <Truck size={22} />
-          <span>Delivered Orders</span>
-          <h2>{loading ? "..." : deliveredOrders}</h2>
+        <div className="customer-order-summary-card">
+          <div className="customer-summary-icon blue">
+            <Truck size={22} />
+          </div>
+
+          <div>
+            <span>Delivered Orders</span>
+            <h2>{loading ? "..." : deliveredOrders}</h2>
+          </div>
         </div>
-      </div>
+
+        <div className="customer-order-summary-card">
+          <div className="customer-summary-icon gold">
+            <ShoppingBag size={22} />
+          </div>
+
+          <div>
+            <span>Total Spent</span>
+            <h2>
+              {loading ? "..." : `Rs. ${totalSpent.toLocaleString("en-PK")}`}
+            </h2>
+          </div>
+        </div>
+      </section>
 
       {/* Order History */}
-      <section className="customer-orders-list">
-        <h2>Order History</h2>
+      <section className="customer-orders-history">
+        <div className="customer-orders-history-heading">
+          <div>
+            <span>RECENT PURCHASES</span>
+            <h2>Order History</h2>
+          </div>
+
+          <div className="customer-orders-count">
+            {loading ? "Loading..." : `${customerOrders.length} Orders`}
+          </div>
+        </div>
 
         {loading ? (
-          <div className="customer-empty">
-            <h3>Loading Orders...</h3>
-            <p>Please wait while we fetch your orders.</p>
+          <div className="customer-orders-message">
+            <div className="customer-orders-spinner"></div>
+            <h3>Loading Your Orders</h3>
+            <p>Please wait while we fetch your shopping history.</p>
           </div>
         ) : error ? (
-          <div className="customer-empty">
+          <div className="customer-orders-message">
+            <div className="customer-orders-message-icon">
+              <Package size={30} />
+            </div>
+
             <h3>Something Went Wrong</h3>
             <p>{error}</p>
           </div>
         ) : customerOrders.length === 0 ? (
-          <div className="customer-empty">
-            <ShoppingBag size={40} />
-            <h3>No Orders Found</h3>
-            <p>You haven't placed any orders yet.</p>
+          <div className="customer-orders-message">
+            <div className="customer-orders-message-icon">
+              <ShoppingBag size={32} />
+            </div>
 
-            <Link to="/new-arrivals">Start Shopping</Link>
+            <h3>No Orders Found</h3>
+
+            <p>
+              You haven't placed any orders yet. Your purchases will appear here
+              once you place your first order.
+            </p>
+
+            <Link to="/new-arrivals">
+              Explore Collection
+              <ArrowRight size={16} />
+            </Link>
           </div>
         ) : (
-          customerOrders.map((order, index) => {
-            const orderId = order.orderId || order.firestoreId;
+          <div className="customer-orders-cards">
+            {customerOrders.map((order, index) => {
+              const orderId = order.orderId || order.firestoreId;
 
-            const products = order.products || order.items || [];
+              const products = order.products || order.items || [];
 
-            const totalItems = products.reduce(
-              (total, item) => total + Number(item.quantity || 1),
-              0,
-            );
+              const totalItems = products.reduce(
+                (total, item) => total + Number(item.quantity || 1),
+                0,
+              );
 
-            return (
-              <div
-                className="customer-order-card"
-                key={order.firestoreId || index}
-              >
-                <div className="customer-order-top">
-                  <div>
-                    <span>ORDER ID</span>
-                    <h3>#{orderId || "N/A"}</h3>
+              const amount = Number(
+                order.total ?? order.totalAmount ?? order.grandTotal ?? 0,
+              );
+
+              return (
+                <article
+                  className="customer-order-card"
+                  key={order.firestoreId || index}
+                >
+                  <div className="customer-order-card-header">
+                    <div className="customer-order-number">
+                      <div className="customer-order-card-icon">
+                        <ReceiptText size={21} />
+                      </div>
+
+                      <div>
+                        <span>ORDER ID</span>
+                        <h3>#{orderId || "N/A"}</h3>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`customer-order-status ${getStatusClass(
+                        order.status,
+                      )}`}
+                    >
+                      {order.status || "Pending"}
+                    </span>
                   </div>
 
-                  <span
-                    className={`customer-order-status ${getStatusClass(
-                      order.status,
-                    )}`}
-                  >
-                    {order.status || "Pending"}
-                  </span>
-                </div>
+                  <div className="customer-order-card-info">
+                    <div>
+                      <CalendarDays size={17} />
+                      <span>
+                        <small>Order Date</small>
+                        <strong>{formatDate(order)}</strong>
+                      </span>
+                    </div>
 
-                <div className="customer-order-details">
-                  <p>
-                    <strong>Order Date:</strong> {formatDate(order)}
-                  </p>
+                    <div>
+                      <Package size={17} />
+                      <span>
+                        <small>Items</small>
+                        <strong>{totalItems} Items</strong>
+                      </span>
+                    </div>
 
-                  <p>
-                    <strong>Total Amount:</strong> Rs.{" "}
-                    {Number(
-                      order.total ?? order.totalAmount ?? order.grandTotal ?? 0,
-                    ).toLocaleString("en-PK")}
-                  </p>
+                    <div>
+                      <ReceiptText size={17} />
+                      <span>
+                        <small>Total Amount</small>
+                        <strong>Rs. {amount.toLocaleString("en-PK")}</strong>
+                      </span>
+                    </div>
+                  </div>
 
-                  <p>
-                    <strong>Items:</strong> {totalItems} items
-                  </p>
-                </div>
+                  <div className="customer-order-card-footer">
+                    <span>
+                      <Clock3 size={14} />
+                      Order information
+                    </span>
 
-                <div className="customer-order-actions">
-                  <Link
-                    to={`/track-order/${encodeURIComponent(orderId)}`}
-                    className="customer-track-btn"
-                  >
-                    <Truck size={17} />
-                    Track Order
-                  </Link>
-                </div>
-              </div>
-            );
-          })
+                    <Link
+                      to={`/track-order/${encodeURIComponent(orderId)}`}
+                      className="customer-track-btn"
+                    >
+                      <Truck size={16} />
+                      Track Order
+                      <ArrowRight size={15} />
+                    </Link>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         )}
       </section>
     </main>

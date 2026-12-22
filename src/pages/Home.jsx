@@ -1,6 +1,15 @@
 import { useState, useEffect } from "react";
 import { collection, onSnapshot, doc } from "firebase/firestore";
 import { Link } from "react-router-dom";
+import {
+  ArrowRight,
+  Truck,
+  RefreshCcw,
+  Sparkles,
+  ShieldCheck,
+  Star,
+  Mail,
+} from "lucide-react";
 
 import Category from "../Components/Category";
 import { db } from "../Config/firebase";
@@ -69,7 +78,6 @@ function Home() {
       "Subscribe to get early access to new arrivals, offers and style tips.",
     newsletterButton: "Subscribe",
 
-    // Product section visibility settings
     showFeaturedSection: true,
     showSaleSection: true,
     showTagSections: true,
@@ -79,8 +87,43 @@ function Home() {
   const [content, setContent] = useState(defaultContent);
   const [products, setProducts] = useState([]);
   const [reviews, setReviews] = useState([]);
+  const [brandName, setBrandName] = useState("ÉLAN STUDIO");
 
-  // LOAD HOMEPAGE CONTENT FROM FIREBASE
+  // LOAD STORE BRANDING
+  useEffect(() => {
+    const unsubscribe = onSnapshot(
+      doc(db, "settings", "storeSettings"),
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const settings = snapshot.data();
+
+          setBrandName(
+            settings.storeName?.trim() || "ÉLAN STUDIO"
+          );
+        }
+      },
+      (error) => {
+        console.log("Store Settings Error:", error);
+      }
+    );
+
+    return () => unsubscribe();
+  }, []);
+
+  // DYNAMIC BRAND HEADINGS
+  const featuresHeading =
+    content.featuresHeading === "Why Choose ELAN" ||
+    content.featuresHeading === "Why Choose ÉLAN STUDIO"
+      ? `Why Choose ${brandName}`
+      : content.featuresHeading;
+
+  const newsletterHeading =
+    content.newsletterHeading === "Join the ELAN Family" ||
+    content.newsletterHeading === "Join the ÉLAN Family"
+      ? `Join the ${brandName} Family`
+      : content.newsletterHeading;
+
+  // LOAD HOMEPAGE CONTENT
   useEffect(() => {
     const unsubscribe = onSnapshot(
       doc(db, "settings", "homepageSettings"),
@@ -91,33 +134,39 @@ function Home() {
           setContent({
             ...defaultContent,
             ...savedContent,
-            features: savedContent.features || defaultContent.features,
-            trendingItems:
-              savedContent.trendingItems || defaultContent.trendingItems,
+            features: Array.isArray(savedContent.features)
+              ? savedContent.features
+              : defaultContent.features,
+            trendingItems: Array.isArray(savedContent.trendingItems)
+              ? savedContent.trendingItems
+              : defaultContent.trendingItems,
           });
         } else {
-          // Use old LocalStorage content if Firebase document does not exist
           const saved = JSON.parse(
-            localStorage.getItem("elan-homepage") || "{}",
+            localStorage.getItem("elan-homepage") || "{}"
           );
 
           setContent({
             ...defaultContent,
             ...saved,
-            features: saved.features || defaultContent.features,
-            trendingItems: saved.trendingItems || defaultContent.trendingItems,
+            features: Array.isArray(saved.features)
+              ? saved.features
+              : defaultContent.features,
+            trendingItems: Array.isArray(saved.trendingItems)
+              ? saved.trendingItems
+              : defaultContent.trendingItems,
           });
         }
       },
       (error) => {
         console.log("Homepage Content Error:", error);
-      },
+      }
     );
 
     return () => unsubscribe();
   }, []);
 
-  // LOAD PRODUCTS FROM FIREBASE
+  // LOAD PRODUCTS
   useEffect(() => {
     const unsubscribe = onSnapshot(
       collection(db, "products"),
@@ -129,20 +178,20 @@ function Home() {
 
         const visibleProducts = loadedProducts.filter(
           (product) =>
-            product.isHidden !== true && product.showOnStore !== false,
+            product.isHidden !== true && product.showOnStore !== false
         );
 
         setProducts(visibleProducts);
       },
       (error) => {
         console.log("Homepage Products Error:", error);
-      },
+      }
     );
 
     return () => unsubscribe();
   }, []);
 
-  // LOAD APPROVED REVIEWS FROM FIREBASE
+  // LOAD APPROVED REVIEWS
   useEffect(() => {
     const unsubscribe = onSnapshot(
       collection(db, "reviews"),
@@ -155,20 +204,20 @@ function Home() {
         const approvedReviews = loadedReviews.filter(
           (review) =>
             (review.status === "approved" || !review.status) &&
-            review.showOnHome !== false,
+            review.showOnHome !== false
         );
 
         setReviews(approvedReviews);
       },
       (error) => {
         console.log("Homepage Reviews Error:", error);
-      },
+      }
     );
 
     return () => unsubscribe();
   }, []);
 
-  // PRODUCT PRICE HELPERS
+  // PRODUCT HELPERS
   const getOriginalPrice = (product) => Number(product.price || 0);
 
   const getDiscount = (product) => Number(product.discountPercent || 0);
@@ -214,15 +263,14 @@ function Home() {
       product.salePrice !== "" &&
       Number(product.salePrice) < getOriginalPrice(product));
 
-  // FEATURED PRODUCTS
+  const formatPrice = (price) => Number(price || 0).toLocaleString("en-PK");
+
   const featuredProducts = products.filter(
-    (product) => product.featured === true || product.isFeatured === true,
+    (product) => product.featured === true || product.isFeatured === true
   );
 
-  // SALE PRODUCTS
   const saleProducts = products.filter(isOnSale);
 
-  // PRODUCT TAGS
   const allTags = [
     ...new Set(products.flatMap((product) => getProductTags(product))),
   ].filter(Boolean);
@@ -247,7 +295,7 @@ function Home() {
     },
   ];
 
-  // CUSTOMER TESTIMONIALS
+  // TESTIMONIALS
   const testimonials =
     reviews.length > 0
       ? reviews
@@ -279,33 +327,43 @@ function Home() {
     e.target.reset();
   };
 
-  // REUSABLE PRODUCT SECTION
+  // PRODUCT SECTION
   const renderProductSection = (heading, description, productList) => {
     if (productList.length === 0) return null;
 
     return (
-      <section className="home-products-section">
-        <div className="home-products-heading">
-          <h2>{heading}</h2>
-          {description && <p>{description}</p>}
+      <section className="home-v2-products">
+        <div className="home-v2-section-heading">
+          <div>
+            <span className="home-v2-eyebrow">CURATED FOR YOU</span>
+            <h2>{heading}</h2>
+            <p>{description}</p>
+          </div>
+
+          <Link to="/new-arrivals" className="home-v2-text-link">
+            Explore All <ArrowRight size={16} />
+          </Link>
         </div>
 
-        <div className="home-products-grid">
+        <div className="home-v2-product-grid">
           {productList.map((product) => {
             const originalPrice = getOriginalPrice(product);
             const finalPrice = getFinalPrice(product);
             const discount = getDiscount(product);
             const stock = Number(product.stock);
             const tags = getProductTags(product);
-            const soldOut = product.stock !== undefined && stock <= 0;
+            const soldOut =
+              product.stock !== undefined &&
+              product.stock !== "" &&
+              stock <= 0;
 
             return (
               <Link
                 to={`/product/${product.id}`}
-                className="home-product-card"
+                className="home-v2-product-card"
                 key={product.id}
               >
-                <div className="home-product-image">
+                <div className="home-v2-product-image">
                   <img
                     src={getProductImage(product)}
                     alt={product.name || product.title || "Product"}
@@ -314,42 +372,47 @@ function Home() {
                     }}
                   />
 
-                  {isOnSale(product) && (
-                    <span className="home-product-badge sale-badge">
-                      {discount > 0 ? `${discount}% OFF` : "ON SALE"}
-                    </span>
-                  )}
+                  <div className="home-v2-product-badges">
+                    {isOnSale(product) && (
+                      <span className="home-v2-sale-badge">
+                        {discount > 0 ? `${discount}% OFF` : "ON SALE"}
+                      </span>
+                    )}
+
+                    {soldOut && (
+                      <span className="home-v2-stock-badge">SOLD OUT</span>
+                    )}
+                  </div>
 
                   {tags.length > 0 && (
-                    <span className="home-product-badge tag-badge">
-                      {tags[0]}
-                    </span>
+                    <span className="home-v2-tag-badge">{tags[0]}</span>
                   )}
 
-                  {soldOut && (
-                    <span className="home-product-badge soldout-badge">
-                      SOLD OUT
+                  <div className="home-v2-product-overlay">
+                    <span>
+                      View Product <ArrowRight size={15} />
                     </span>
-                  )}
+                  </div>
                 </div>
 
-                <div className="home-product-info">
+                <div className="home-v2-product-info">
                   <h3>{product.name || product.title}</h3>
 
-                  <div className="home-product-prices">
-                    <strong>Rs. {finalPrice.toLocaleString("en-PK")}</strong>
+                  <div className="home-v2-price-row">
+                    <strong>Rs. {formatPrice(finalPrice)}</strong>
 
                     {isOnSale(product) && (
-                      <del>Rs. {originalPrice.toLocaleString("en-PK")}</del>
+                      <del>Rs. {formatPrice(originalPrice)}</del>
                     )}
                   </div>
 
                   {!soldOut &&
                     product.stock !== undefined &&
+                    product.stock !== "" &&
                     stock > 0 &&
                     stock <= 5 && (
-                      <p className="home-low-stock">
-                        Only {stock} left in stock!
+                      <p className="home-v2-low-stock">
+                        Only {stock} left in stock
                       </p>
                     )}
                 </div>
@@ -358,9 +421,9 @@ function Home() {
           })}
         </div>
 
-        <div className="home-products-footer">
-          <Link to="/new-arrivals" className="hero-btn">
-            View All Products
+        <div className="home-v2-section-footer">
+          <Link to="/new-arrivals" className="home-v2-outline-btn">
+            View All Products <ArrowRight size={16} />
           </Link>
         </div>
       </section>
@@ -368,83 +431,133 @@ function Home() {
   };
 
   return (
-    <main>
-      {/* SCROLLING ANNOUNCEMENT */}
-      <div className="home-announcement">
-        <div className="home-announcement-track">
-          <span>{content.announcement}</span>
-          <span>{content.announcement}</span>
-          <span>{content.announcement}</span>
-          <span>{content.announcement}</span>
+    <main className="home-v2">
+      {/* ANNOUNCEMENT */}
+      <div className="home-v2-announcement">
+        <div className="home-v2-announcement-track">
+          {[1, 2, 3, 4].map((item) => (
+            <span key={item}>
+              <Sparkles size={13} />
+              {content.announcement}
+            </span>
+          ))}
         </div>
       </div>
 
       {/* HERO */}
-      <section className="hero">
-        <video autoPlay muted loop playsInline className="hero-video">
+      <section className="home-v2-hero">
+        <video autoPlay muted loop playsInline className="home-v2-hero-video">
           <source src="/videos/hero.mp4" type="video/mp4" />
         </video>
 
-        <div className="hero-content">
-          <p>{content.heroSubtitle}</p>
+        <div className="home-v2-hero-overlay"></div>
+
+        <div className="home-v2-hero-content">
+          <span className="home-v2-hero-label">{content.heroSubtitle}</span>
+
           <h1>{content.heroHeading}</h1>
+
           <p>{content.heroDescription}</p>
 
-          <Link to="/new-arrivals" className="hero-btn">
+          <Link to="/new-arrivals" className="home-v2-primary-btn">
             {content.heroButton}
+            <ArrowRight size={17} />
           </Link>
+
+          <span className="home-v2-hero-note">
+            TIMELESS STYLE. EVERYDAY ELEGANCE.
+          </span>
+        </div>
+
+        <div className="home-v2-hero-bottom">
+          <span>01 — NEW COLLECTION</span>
+          <span>DISCOVER YOUR STYLE</span>
         </div>
       </section>
 
       {/* FEATURES */}
-      <section className="features">
-        <h2 className="section-title">{content.featuresHeading}</h2>
+      <section className="home-v2-features">
+        <div className="home-v2-section-heading home-v2-centered">
+          <div>
+            <span className="home-v2-eyebrow">
+              {brandName.toUpperCase()} EXPERIENCE
+            </span>
+            <h2>{featuresHeading}</h2>
+          </div>
+        </div>
 
-        <div className="features-grid">
-          {content.features.map((feature, index) => (
-            <div className="feature-card" key={index}>
-              <span className="feature-icon">{feature.icon}</span>
-              <h3>{feature.title}</h3>
-              <p>{feature.text}</p>
-            </div>
-          ))}
+        <div className="home-v2-feature-grid">
+          {content.features.map((feature, index) => {
+            const icons = [
+              <Truck size={25} />,
+              <RefreshCcw size={25} />,
+              <Sparkles size={25} />,
+              <ShieldCheck size={25} />,
+            ];
+
+            return (
+              <div className="home-v2-feature-card" key={index}>
+                <div className="home-v2-feature-icon">
+                  {icons[index % icons.length]}
+                </div>
+
+                <div>
+                  <h3>{feature.title}</h3>
+                  <p>{feature.text}</p>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </section>
 
       {/* FASHION BANNER */}
-      <section className="fashion-banner" id="about">
-        <div className="banner-image">
-          <img src={content.bannerImage} alt="Fashion Collection" />
+      <section className="home-v2-fashion-banner" id="about">
+        <div className="home-v2-banner-image">
+          <img
+            src={content.bannerImage}
+            alt="Fashion Collection"
+            onError={(e) => {
+              e.currentTarget.src = "/images/center.jpg";
+            }}
+          />
         </div>
 
-        <div className="banner-content">
-          <p>{content.bannerLabel}</p>
+        <div className="home-v2-banner-content">
+          <span className="home-v2-eyebrow">{content.bannerLabel}</span>
           <h2>{content.bannerHeading}</h2>
           <p>{content.bannerDescription}</p>
-          <Link to="/new-arrivals">Discover More →</Link>
+
+          <Link to="/new-arrivals" className="home-v2-dark-link">
+            Discover More <ArrowRight size={17} />
+          </Link>
+
+          <span className="home-v2-banner-number">É — 01</span>
         </div>
       </section>
 
       {/* CATEGORIES */}
-      <Category categories={categories} />
+      <div className="home-v2-categories">
+        <Category categories={categories} />
+      </div>
 
       {/* FEATURED PRODUCTS */}
       {content.showFeaturedSection &&
         renderProductSection(
           "Featured Products",
           "Our specially selected products for you.",
-          featuredProducts,
+          featuredProducts
         )}
 
-      {/* ON SALE */}
+      {/* SALE PRODUCTS */}
       {content.showSaleSection &&
         renderProductSection(
-          "On Sale",
-          "Explore products with exclusive discounts.",
-          saleProducts,
+          "Shop The Sale",
+          "Discover your favorites at exclusive prices.",
+          saleProducts
         )}
 
-      {/* SPECIAL TAG SECTIONS */}
+      {/* TAG COLLECTIONS */}
       {content.showTagSections &&
         allTags.map((tag) =>
           renderProductSection(
@@ -452,45 +565,60 @@ function Home() {
             `Explore our ${tag} collection.`,
             products.filter((product) =>
               getProductTags(product).some(
-                (productTag) => productTag.toLowerCase() === tag.toLowerCase(),
-              ),
-            ),
-          ),
+                (productTag) =>
+                  productTag.toLowerCase() === tag.toLowerCase()
+              )
+            )
+          )
         )}
 
       {/* CUSTOMER FAVORITES */}
-      <section className="trending">
-        <div className="trending-header">
-          <p>{content.trendingLabel}</p>
-          <h2>{content.trendingHeading}</h2>
-          <p>{content.trendingDescription}</p>
+      <section className="home-v2-favorites">
+        <div className="home-v2-section-heading">
+          <div>
+            <span className="home-v2-eyebrow">{content.trendingLabel}</span>
+            <h2>{content.trendingHeading}</h2>
+            <p>{content.trendingDescription}</p>
+          </div>
+
+          <Link to="/new-arrivals" className="home-v2-text-link">
+            Shop Collection <ArrowRight size={16} />
+          </Link>
         </div>
 
-        <div className="trending-grid">
+        <div className="home-v2-favorite-grid">
           {content.trendingItems.map((item, index) => (
-            <div className="trending-card" key={index}>
-              <div className="trending-image">
+            <Link
+              to="/new-arrivals"
+              className="home-v2-favorite-card"
+              key={index}
+            >
+              <div className="home-v2-favorite-image">
                 <img
                   src={item.image}
                   alt={item.name}
                   onError={(e) => {
-                    e.currentTarget.style.display = "none";
+                    e.currentTarget.src = "/images/clothing2.jpg";
                   }}
                 />
+
+                <span className="home-v2-favorite-number">
+                  0{index + 1}
+                </span>
               </div>
 
-              <h3>{item.name}</h3>
-
-              <p className="trending-price">
-                Rs. {Number(item.price || 0).toLocaleString("en-PK")}
-              </p>
-            </div>
+              <div className="home-v2-favorite-info">
+                <h3>{item.name}</h3>
+                <p>Rs. {formatPrice(item.price)}</p>
+                <ArrowRight size={17} />
+              </div>
+            </Link>
           ))}
         </div>
 
-        <div className="trending-footer">
-          <Link to="/new-arrivals" className="hero-btn">
-            {content.trendingButton}
+        <div className="home-v2-section-footer">
+          <Link to="/new-arrivals" className="home-v2-outline-btn">
+            {content.trendingButton} <ArrowRight size={16} />
           </Link>
         </div>
       </section>
@@ -499,65 +627,101 @@ function Home() {
       {content.showAllProductsSection &&
         renderProductSection(
           "Explore All Products",
-          "Discover our complete collection.",
-          products,
+          "Find something special for every occasion.",
+          products
         )}
 
-      {/* COUPON PROMOTION */}
+      {/* PROMOTION */}
       <section
-        className="promo-banner"
+        className="home-v2-promo"
         style={{
           backgroundImage: `url(${content.promoImage})`,
         }}
       >
-        <div className="promo-overlay">
-          <p>{content.promoLabel}</p>
+        <div className="home-v2-promo-overlay">
+          <span className="home-v2-eyebrow">{content.promoLabel}</span>
           <h2>{content.promoHeading}</h2>
           <p>{content.promoDescription}</p>
 
-          <Link to="/new-arrivals" className="hero-btn">
+          <Link to="/new-arrivals" className="home-v2-primary-btn">
             {content.promoButton}
+            <ArrowRight size={17} />
           </Link>
         </div>
       </section>
 
-      {/* CUSTOMER REVIEWS */}
-      <section className="testimonials">
-        <h2 className="section-title">{content.testimonialsHeading}</h2>
+      {/* TESTIMONIALS */}
+      <section className="home-v2-testimonials">
+        <div className="home-v2-section-heading home-v2-centered">
+          <div>
+            <span className="home-v2-eyebrow">KIND WORDS</span>
+            <h2>{content.testimonialsHeading}</h2>
+            <p>Real experiences from our valued customers.</p>
+          </div>
+        </div>
 
-        <div className="testimonials-grid">
-          {testimonials.map((review, index) => (
+        <div className="home-v2-testimonial-grid">
+          {testimonials.slice(0, 3).map((review, index) => (
             <div
-              className="testimonial-card"
+              className="home-v2-testimonial-card"
               key={review.firestoreId || review.id || index}
             >
-              <p className="testimonial-text">
+              <div className="home-v2-stars">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <Star key={star} size={15} fill="currentColor" />
+                ))}
+              </div>
+
+              <p className="home-v2-review-text">
                 “{review.reviewText || review.text}”
               </p>
 
-              <h4>{review.customerName || review.name || "Customer"}</h4>
+              <div className="home-v2-review-customer">
+                <div className="home-v2-review-avatar">
+                  {(review.customerName || review.name || "C")
+                    .charAt(0)
+                    .toUpperCase()}
+                </div>
 
-              <span>{review.city || "Customer"}</span>
+                <div>
+                  <h4>{review.customerName || review.name || "Customer"}</h4>
+                  <span>{review.city || "Verified Customer"}</span>
+                </div>
+              </div>
             </div>
           ))}
         </div>
       </section>
 
       {/* NEWSLETTER */}
-      <section className="newsletter">
-        <h2>{content.newsletterHeading}</h2>
+      <section className="home-v2-newsletter">
+        <div className="home-v2-newsletter-icon">
+          <Mail size={27} />
+        </div>
+
+        <span className="home-v2-eyebrow">A LITTLE SOMETHING SPECIAL</span>
+
+        <h2>{newsletterHeading}</h2>
+
         <p>{content.newsletterDescription}</p>
 
-        <form className="newsletter-form" onSubmit={handleSubscribe}>
+        <form className="home-v2-newsletter-form" onSubmit={handleSubscribe}>
           <input
             type="email"
             name="email"
-            placeholder="Enter your email"
+            placeholder="Enter your email address"
             required
           />
 
-          <button type="submit">{content.newsletterButton}</button>
+          <button type="submit">
+            {content.newsletterButton}
+            <ArrowRight size={16} />
+          </button>
         </form>
+
+        <span className="home-v2-newsletter-note">
+          Stay inspired. Unsubscribe anytime.
+        </span>
       </section>
     </main>
   );

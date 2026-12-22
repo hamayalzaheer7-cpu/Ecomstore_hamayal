@@ -12,11 +12,13 @@ import {
   UserRound,
   LogOut,
   LayoutDashboard,
+  ArrowRight,
 } from "lucide-react";
 
 import { useCart } from "./CartContext";
 import { doc, onSnapshot } from "firebase/firestore";
-import { db } from "../Config/firebase";
+import { signOut } from "firebase/auth";
+import { db, auth } from "../Config/firebase";
 
 function Navbar() {
   const { cart, wishlist } = useCart();
@@ -38,7 +40,6 @@ function Navbar() {
 
   const brandName = settings.storeName?.trim() || "ÉLAN STUDIO";
 
-  // Get store settings from Firebase
   useEffect(() => {
     const settingsRef = doc(db, "settings", "storeSettings");
 
@@ -57,7 +58,6 @@ function Navbar() {
     return () => unsubscribe();
   }, []);
 
-  // Update customer login information
   useEffect(() => {
     const updateCustomer = () => {
       setCustomer(
@@ -74,7 +74,6 @@ function Navbar() {
     };
   }, []);
 
-  // Dynamic browser tab title
   useEffect(() => {
     document.title = brandName;
   }, [brandName]);
@@ -82,6 +81,11 @@ function Navbar() {
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
 
   const wishlistCount = wishlist.length;
+
+  const closeMenu = () => {
+    setMenuOpen(false);
+    setAccountOpen(false);
+  };
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -91,112 +95,155 @@ function Navbar() {
 
       setSearchOpen(false);
       setSearchText("");
-      setMenuOpen(false);
+      closeMenu();
     }
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem("elan-customer-login");
+  const handleLogout = async () => {
+    try {
+      await signOut(auth);
 
-    setCustomer(null);
-    setAccountOpen(false);
+      localStorage.removeItem("elan-customer-login");
 
-    navigate("/");
+      setCustomer(null);
+      setAccountOpen(false);
+      setMenuOpen(false);
+
+      window.dispatchEvent(new Event("customer-login-updated"));
+
+      navigate("/");
+    } catch (error) {
+      console.error("Navbar logout error:", error);
+    }
   };
 
   return (
-    <header className="navbar">
-      <div className="nav-container">
-        {/* DYNAMIC BRAND NAME */}
-        <Link to="/" className="logo">
+    <header className="navbar customer-navbar">
+      <div className="nav-container customer-nav-container">
+        {/* BRAND */}
+        <Link to="/" className="logo customer-navbar-logo" onClick={closeMenu}>
           {brandName}
+          <span className="customer-logo-dot">.</span>
         </Link>
 
-        <nav className={`nav-links ${menuOpen ? "active" : ""}`}>
-          <Link to="/" onClick={() => setMenuOpen(false)}>
+        {/* NAVIGATION */}
+        <nav
+          className={`nav-links customer-nav-links ${menuOpen ? "active" : ""}`}
+        >
+          <Link to="/" onClick={closeMenu}>
             Home
           </Link>
 
-          <Link to="/new-arrivals" onClick={() => setMenuOpen(false)}>
+          <Link to="/new-arrivals" onClick={closeMenu}>
             New Arrivals
           </Link>
 
-          <a href="/#collections" onClick={() => setMenuOpen(false)}>
+          <a href="/#collections" onClick={closeMenu}>
             Collections
           </a>
 
-          <Link to="/about" onClick={() => setMenuOpen(false)}>
+          <Link to="/about" onClick={closeMenu}>
             About
           </Link>
 
-          <Link to="/contact" onClick={() => setMenuOpen(false)}>
+          <Link to="/contact" onClick={closeMenu}>
             Contact
           </Link>
+
+          {customer && (
+            <Link
+              to="/customer-dashboard"
+              className="customer-mobile-dashboard-link"
+              onClick={closeMenu}
+            >
+              <LayoutDashboard size={17} />
+              My Dashboard
+            </Link>
+          )}
         </nav>
 
-        <div className="nav-icons">
-          {/* SEARCH */}
+        {/* ACTION ICONS */}
+        <div className="nav-icons customer-nav-icons">
           <button
-            className="nav-icon"
+            className={`nav-icon customer-nav-icon ${searchOpen ? "active" : ""}`}
+            title="Search Products"
             onClick={() => setSearchOpen(!searchOpen)}
           >
-            <Search size={21} />
+            {searchOpen ? <X size={20} /> : <Search size={20} />}
           </button>
 
-          {/* WISHLIST */}
-          <Link to="/wishlist" className="nav-icon wishlist-nav">
-            <Heart size={21} />
+          <Link
+            to="/wishlist"
+            className="nav-icon customer-nav-icon wishlist-nav"
+            title="Wishlist"
+          >
+            <Heart size={20} />
 
             {wishlistCount > 0 && (
               <span className="nav-count">{wishlistCount}</span>
             )}
           </Link>
 
-          {/* MY ORDERS */}
-          <Link to="/my-orders" className="nav-icon">
-            <ClipboardList size={21} />
+          <Link
+            to="/my-orders"
+            className="nav-icon customer-nav-icon"
+            title="My Orders"
+          >
+            <ClipboardList size={20} />
           </Link>
 
-          {/* CART */}
-          <Link to="/cart" className="nav-icon cart-nav">
-            <ShoppingBag size={21} />
+          <Link
+            to="/cart"
+            className="nav-icon customer-nav-icon cart-nav"
+            title="Shopping Bag"
+          >
+            <ShoppingBag size={20} />
 
             {cartCount > 0 && <span className="nav-count">{cartCount}</span>}
           </Link>
 
-          {/* CUSTOMER ACCOUNT */}
-          <div className="nav-account-wrapper">
+          {/* ACCOUNT */}
+          <div className="nav-account-wrapper customer-account-wrapper">
             <button
-              className="nav-icon account-nav"
+              className={`nav-icon customer-nav-icon account-nav ${accountOpen ? "active" : ""}`}
               title="Customer Account"
               onClick={() => setAccountOpen(!accountOpen)}
             >
-              <UserRound size={21} />
+              <UserRound size={20} />
             </button>
 
             {accountOpen && (
-              <div className="nav-account-dropdown">
+              <div className="nav-account-dropdown customer-account-dropdown">
                 {customer ? (
                   <>
-                    <div className="nav-account-info">
-                      <strong>{customer.name}</strong>
-                      <span>{customer.email}</span>
+                    <div className="nav-account-info customer-account-info">
+                      <div className="customer-account-avatar">
+                        {customer.name ? (
+                          customer.name.charAt(0).toUpperCase()
+                        ) : (
+                          <UserRound size={20} />
+                        )}
+                      </div>
+
+                      <div>
+                        <strong>{customer.name}</strong>
+                        <span>{customer.email}</span>
+                      </div>
                     </div>
 
-                    <Link
-                      to="/customer-dashboard"
-                      onClick={() => setAccountOpen(false)}
-                    >
+                    <Link to="/customer-dashboard" onClick={closeMenu}>
                       <LayoutDashboard size={17} />
                       My Dashboard
                     </Link>
 
-                    <Link
-                      to="/customer-dashboard/profile"
-                      onClick={() => setAccountOpen(false)}
-                    >
+                    <Link to="/customer-dashboard/profile" onClick={closeMenu}>
                       <UserRound size={17} />
                       My Profile
+                    </Link>
+
+                    <Link to="/customer-dashboard/orders" onClick={closeMenu}>
+                      <ClipboardList size={17} />
+                      My Orders
                     </Link>
 
                     <button onClick={handleLogout}>
@@ -211,18 +258,14 @@ function Navbar() {
                       <span>Login to your account</span>
                     </div>
 
-                    <Link
-                      to="/customer-login"
-                      onClick={() => setAccountOpen(false)}
-                    >
+                    <Link to="/customer-login" onClick={closeMenu}>
                       Login
+                      <ArrowRight size={16} />
                     </Link>
 
-                    <Link
-                      to="/customer-signup"
-                      onClick={() => setAccountOpen(false)}
-                    >
+                    <Link to="/customer-signup" onClick={closeMenu}>
                       Create Account
+                      <ArrowRight size={16} />
                     </Link>
                   </>
                 )}
@@ -231,28 +274,39 @@ function Navbar() {
           </div>
 
           {/* ADMIN */}
-          <Link to="/admin" className="nav-icon admin-nav" title="Admin Panel">
-            <ShieldCheck size={21} />
+          <Link
+            to="/admin"
+            className="nav-icon admin-nav customer-nav-icon"
+            title="Admin Panel"
+          >
+            <ShieldCheck size={20} />
           </Link>
 
           {/* MOBILE MENU */}
           <button
-            className="mobile-menu-btn"
+            className="mobile-menu-btn customer-mobile-menu"
             onClick={() => setMenuOpen(!menuOpen)}
+            aria-label="Toggle navigation menu"
           >
             {menuOpen ? <X size={24} /> : <Menu size={24} />}
           </button>
         </div>
       </div>
 
-      {/* SEARCH BAR */}
+      {/* SEARCH PANEL */}
       {searchOpen && (
-        <form className="navbar-search" onSubmit={handleSearch}>
+        <form
+          className="navbar-search customer-navbar-search"
+          onSubmit={handleSearch}
+        >
+          <Search size={19} />
+
           <input
             type="text"
-            placeholder="Search products..."
+            placeholder="Search your favourite products..."
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
+            autoFocus
           />
 
           <button type="submit">Search</button>

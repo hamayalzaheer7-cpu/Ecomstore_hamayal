@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Settings, Save } from "lucide-react";
 import { doc, onSnapshot, setDoc } from "firebase/firestore";
 import { db } from "../Config/firebase";
+import "./AdminSettings.css";
 
 const defaultSettings = {
   storeName: "ÉLAN STUDIO",
@@ -15,8 +16,8 @@ function AdminSettings() {
   const [settings, setSettings] = useState(defaultSettings);
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
-  // Load settings from Firebase
   useEffect(() => {
     const settingsRef = doc(db, "settings", "storeSettings");
 
@@ -50,7 +51,6 @@ function AdminSettings() {
     setSaved(false);
   };
 
-  // Save settings in Firebase
   const handleSave = async (e) => {
     e.preventDefault();
 
@@ -65,6 +65,8 @@ function AdminSettings() {
     }
 
     try {
+      setSaving(true);
+
       await setDoc(doc(db, "settings", "storeSettings"), updatedSettings, {
         merge: true,
       });
@@ -76,83 +78,132 @@ function AdminSettings() {
     } catch (error) {
       console.error("Settings save error:", error);
       alert("Unable to save settings. Please try again.");
+    } finally {
+      setSaving(false);
     }
   };
 
   if (loading) {
-    return <main className="admin-settings-page">Loading settings...</main>;
+    return (
+      <main className="admin-settings-page">
+        <p className="admin-settings-loading">Loading settings...</p>
+      </main>
+    );
   }
 
   return (
     <main className="admin-settings-page">
+      {/* PAGE HEADING */}
       <div className="admin-settings-heading">
         <div>
-          <p>{settings.storeName} / MANAGEMENT</p>
+          <p className="admin-settings-breadcrumb">
+            {settings.storeName} / MANAGEMENT
+          </p>
+
           <h1>
-            Store Settings <Settings size={25} />
+            Store Settings
+            <Settings size={24} />
           </h1>
+
           <span>Manage your store information and preferences.</span>
         </div>
       </div>
 
+      {/* SETTINGS FORM */}
       <form className="admin-settings-form" onSubmit={handleSave}>
-        <h3>Store Information</h3>
+        <div className="admin-settings-form-heading">
+          <div>
+            <h3>Store Information</h3>
+            <p>Update your brand details and store preferences.</p>
+          </div>
 
-        <label>Brand / Store Name</label>
-        <input
-          type="text"
-          name="storeName"
-          value={settings.storeName}
-          onChange={handleChange}
-          placeholder="Enter your brand name"
-          required
-        />
+          <div className="admin-settings-heading-icon">
+            <Settings size={21} />
+          </div>
+        </div>
 
-        <label>Contact Email</label>
-        <input
-          type="email"
-          name="email"
-          value={settings.email}
-          onChange={handleChange}
-          placeholder="store@example.com"
-        />
+        <div className="admin-settings-grid">
+          {/* STORE NAME */}
+          <div className="admin-settings-field">
+            <label htmlFor="storeName">Brand / Store Name</label>
+            <input
+              id="storeName"
+              type="text"
+              name="storeName"
+              value={settings.storeName}
+              onChange={handleChange}
+              placeholder="Enter your brand name"
+              required
+            />
+          </div>
 
-        <label>Phone Number</label>
-        <input
-          type="tel"
-          name="phone"
-          value={settings.phone}
-          onChange={handleChange}
-          placeholder="03XXXXXXXXX"
-        />
+          {/* EMAIL */}
+          <div className="admin-settings-field">
+            <label htmlFor="email">Contact Email</label>
+            <input
+              id="email"
+              type="email"
+              name="email"
+              value={settings.email}
+              onChange={handleChange}
+              placeholder="store@example.com"
+            />
+          </div>
 
-        <label>Store Address</label>
-        <textarea
-          name="address"
-          value={settings.address}
-          onChange={handleChange}
-          rows="3"
-          placeholder="Enter store address"
-        />
+          {/* PHONE */}
+          <div className="admin-settings-field">
+            <label htmlFor="phone">Phone Number</label>
+            <input
+              id="phone"
+              type="tel"
+              name="phone"
+              value={settings.phone}
+              onChange={handleChange}
+              placeholder="03XXXXXXXXX"
+            />
+          </div>
 
-        <label>Currency</label>
-        <select
-          name="currency"
-          value={settings.currency}
-          onChange={handleChange}
-        >
-          <option value="PKR">PKR - Pakistani Rupee</option>
-          <option value="USD">USD - US Dollar</option>
-        </select>
+          {/* CURRENCY */}
+          <div className="admin-settings-field">
+            <label htmlFor="currency">Currency</label>
+            <select
+              id="currency"
+              name="currency"
+              value={settings.currency}
+              onChange={handleChange}
+            >
+              <option value="PKR">PKR - Pakistani Rupee</option>
+              <option value="USD">USD - US Dollar</option>
+            </select>
+          </div>
 
-        <button type="submit">
-          <Save size={17} />
-          Save Settings
-        </button>
+          {/* ADDRESS */}
+          <div className="admin-settings-field full-width">
+            <label htmlFor="address">Store Address</label>
+            <textarea
+              id="address"
+              name="address"
+              value={settings.address}
+              onChange={handleChange}
+              rows="3"
+              placeholder="Enter your store address"
+            />
+          </div>
+        </div>
 
-        {saved && (
-          <p className="admin-settings-success">Settings saved successfully!</p>
-        )}
+        {/* FORM FOOTER */}
+        <div className="admin-settings-form-footer">
+          {saved && (
+            <p className="admin-settings-success">
+              Settings saved successfully!
+            </p>
+          )}
+
+          <button type="submit" disabled={saving}>
+            <Save size={17} />
+            {saving ? "Saving..." : "Save Settings"}
+          </button>
+        </div>
       </form>
     </main>
   );

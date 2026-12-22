@@ -1,0 +1,301 @@
+/* ==========================================
+   ADMIN SETTINGS PAGE
+========================================== */
+
+.admin-settings-page {
+  width: 100%;
+  min-height: calc(100vh - 78px);
+  padding: 28px 30px 40px;
+  box-sizing: border-box;
+  background: #f3f6f1;
+  font-family: "Poppins", sans-serif;
+  color: #263c31;
+}
+
+/* PAGE HEADING */
+
+.admin-settings-page .admin-settings-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 25px;
+}
+
+.admin-settings-page .admin-settings-breadcrumb {
+  margin: 0 0 8px;
+  color: #849286;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 1.5px;
+}
+
+.admin-settings-page .admin-settings-heading h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: #3d5a4c;
+  font-size: 27px;
+  font-weight: 700;
+}
+
+.admin-settings-page .admin-settings-heading h1 svg {
+  color: #547461;
+}
+
+.admin-settings-page .admin-settings-heading > div > span {
+  display: block;
+  margin-top: 7px;
+  color: #748276;
+  font-size: 13px;
+}
+
+/* ==========================================
+   FORM CARD
+========================================== */
+
+.admin-settings-page .admin-settings-form {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 27px 30px;
+
+  background: #ffffff;
+  border: 1px solid #e5ebe3;
+  border-radius: 14px;
+
+  box-shadow: 0 4px 18px rgba(38, 60, 49, 0.045);
+  box-sizing: border-box;
+}
+
+/* FORM HEADING */
+
+.admin-settings-page .admin-settings-form-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+
+  margin-bottom: 25px;
+  padding-bottom: 18px;
+
+  border-bottom: 1px solid #edf0eb;
+}
+
+.admin-settings-page .admin-settings-form-heading h3 {
+  margin: 0;
+  color: #304b3b;
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.admin-settings-page .admin-settings-form-heading p {
+  margin: 5px 0 0;
+  color: #879187;
+  font-size: 11px;
+}
+
+.admin-settings-page .admin-settings-heading-icon {
+  width: 42px;
+  height: 42px;
+
+  display: grid;
+  place-items: center;
+
+  flex-shrink: 0;
+
+  border-radius: 11px;
+  background: #edf3eb;
+  color: #547461;
+}
+
+/* ==========================================
+   TWO COLUMN FIELDS
+========================================== */
+
+.admin-settings-page .admin-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 21px 25px;
+}
+
+.admin-settings-page .admin-settings-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 8px;
+}
+
+.admin-settings-page .admin-settings-field.full-width {
+  grid-column: 1 / -1;
+}
+
+.admin-settings-page .admin-settings-field label {
+  color: #45594b;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.admin-settings-page .admin-settings-field input,
+.admin-settings-page .admin-settings-field select,
+.admin-settings-page .admin-settings-field textarea {
+  width: 100%;
+  min-height: 45px;
+  padding: 11px 13px;
+
+  box-sizing: border-box;
+
+  background: #ffffff;
+  border: 1px solid #e1e7df;
+  border-radius: 8px;
+
+  color: #304338;
+  font-family: inherit;
+  font-size: 12px;
+
+  outline: none;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.admin-settings-page .admin-settings-field textarea {
+  min-height: 85px;
+  resize: vertical;
+}
+
+.admin-settings-page .admin-settings-field input::placeholder,
+.admin-settings-page .admin-settings-field textarea::placeholder {
+  color: #a3aca3;
+}
+
+.admin-settings-page .admin-settings-field input:focus,
+.admin-settings-page .admin-settings-field select:focus,
+.admin-settings-page .admin-settings-field textarea:focus {
+  border-color: #789675;
+  box-shadow: 0 0 0 3px rgba(111, 143, 106, 0.1);
+}
+
+/* ==========================================
+   FORM FOOTER
+========================================== */
+
+.admin-settings-page .admin-settings-form-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 15px;
+
+  margin-top: 25px;
+  padding-top: 20px;
+
+  border-top: 1px solid #edf0eb;
+}
+
+.admin-settings-page .admin-settings-form-footer button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  min-height: 43px;
+  padding: 10px 20px;
+
+  border: none;
+  border-radius: 9px;
+
+  background: #3d5a4c;
+  color: #ffffff;
+
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.admin-settings-page .admin-settings-form-footer button:hover {
+  background: #304b3b;
+  transform: translateY(-1px);
+}
+
+.admin-settings-page .admin-settings-form-footer button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.admin-settings-page .admin-settings-success {
+  margin: 0;
+  color: #4c8056;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* LOADING */
+
+.admin-settings-page .admin-settings-loading {
+  padding: 30px;
+  color: #547461;
+  font-size: 14px;
+}
+
+/* ==========================================
+   TABLET
+========================================== */
+
+@media (max-width: 900px) {
+  .admin-settings-page {
+    padding: 25px 22px 35px;
+  }
+
+  .admin-settings-page .admin-settings-form {
+    padding: 24px;
+  }
+}
+
+/* ==========================================
+   MOBILE
+========================================== */
+
+@media (max-width: 600px) {
+  .admin-settings-page {
+    padding: 20px 14px 30px;
+  }
+
+  .admin-settings-page .admin-settings-heading h1 {
+    font-size: 23px;
+  }
+
+  .admin-settings-page .admin-settings-heading > div > span {
+    font-size: 11px;
+  }
+
+  .admin-settings-page .admin-settings-form {
+    padding: 20px 16px;
+  }
+
+  .admin-settings-page .admin-settings-grid {
+    grid-template-columns: 1fr;
+    gap: 17px;
+  }
+
+  .admin-settings-page .admin-settings-field.full-width {
+    grid-column: auto;
+  }
+
+  .admin-settings-page .admin-settings-form-heading h3 {
+    font-size: 16px;
+  }
+
+  .admin-settings-page .admin-settings-form-footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .admin-settings-page .admin-settings-form-footer button {
+    width: 100%;
+  }
+}
