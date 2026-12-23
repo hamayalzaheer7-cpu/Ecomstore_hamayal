@@ -20,9 +20,7 @@
   font-family: "Poppins", sans-serif;
 }
 
-/* ==========================================
-   SIDEBAR
-========================================== */
+/* SIDEBAR */
 
 .admin-layout .admin-sidebar {
   position: sticky;
@@ -62,12 +60,9 @@
 .admin-layout .admin-logo-icon {
   width: 42px;
   height: 42px;
-
   display: grid;
   place-items: center;
-
   margin-bottom: 12px;
-
   border-radius: 12px;
   color: #e2eddd;
   background: rgba(255, 255, 255, 0.11);
@@ -108,7 +103,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 0 13px 12px;
+  margin: 0 13px 15px;
 }
 
 .admin-layout .admin-menu-heading span:first-child {
@@ -125,14 +120,16 @@
   background: #8cae82;
 }
 
-/* ==========================================
-   NAVIGATION
-========================================== */
+/* NAVIGATION */
 
 .admin-layout .admin-navigation {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+
+  /* Menu items ke darmiyan extra space */
+  gap: 9px;
+
+  padding: 0 2px;
 }
 
 .admin-layout .admin-nav-link {
@@ -140,10 +137,11 @@
 
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
 
-  min-height: 45px;
-  padding: 7px 11px;
+  /* Items ko thora comfortable size diya */
+  min-height: 49px;
+  padding: 8px 12px;
 
   border: 1px solid transparent;
   border-radius: 10px;
@@ -158,8 +156,8 @@
 }
 
 .admin-layout .admin-nav-icon {
-  width: 31px;
-  height: 31px;
+  width: 33px;
+  height: 33px;
 
   display: grid;
   place-items: center;
@@ -217,9 +215,7 @@
   transform: translateX(0);
 }
 
-/* ==========================================
-   SIDEBAR FOOTER
-========================================== */
+/* SIDEBAR FOOTER */
 
 .admin-layout .admin-sidebar-bottom {
   margin-top: auto;
@@ -236,12 +232,9 @@
 .admin-layout .admin-sidebar-brand-icon {
   width: 38px;
   height: 38px;
-
   display: grid;
   place-items: center;
-
   flex-shrink: 0;
-
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.1);
   color: #dce9d5;
@@ -264,12 +257,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
-
   margin: 16px 3px 0;
   padding-top: 12px;
-
   border-top: 1px solid rgba(255, 255, 255, 0.08);
-
   color: #a8b9ab;
   font-size: 10px;
 }
@@ -282,28 +272,21 @@
   box-shadow: 0 0 8px rgba(155, 197, 141, 0.5);
 }
 
-/* ==========================================
-   MAIN AREA
-========================================== */
+/* MAIN AREA */
 
 .admin-layout .admin-layout-main {
   display: flex;
   flex: 1;
   flex-direction: column;
-
   width: auto;
   min-width: 0;
   min-height: 100vh;
-
   margin: 0;
   padding: 0;
-
   background: #f3f6f1;
 }
 
-/* ==========================================
-   TOPBAR
-========================================== */
+/* TOPBAR */
 
 .admin-layout .admin-topbar {
   position: sticky;
@@ -320,7 +303,6 @@
 
   background: rgba(255, 255, 255, 0.96);
   border-bottom: 1px solid #e6ebe4;
-
   box-shadow: 0 3px 15px rgba(38, 60, 49, 0.035);
   backdrop-filter: blur(14px);
 }
@@ -362,20 +344,15 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-
   min-height: 39px;
   padding: 9px 15px;
-
   background: #f4f7f2;
   border: 1px solid #e1e9df;
   border-radius: 9px;
-
   color: #3d5a4c;
   text-decoration: none;
-
   font-size: 12px;
   font-weight: 600;
-
   transition: all 0.2s ease;
 }
 
@@ -392,19 +369,15 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-
   min-height: 39px;
   padding: 9px 14px;
-
   border-radius: 9px;
   background: #f9eeee;
   color: #a64c4c;
   border: 1px solid #f0dede;
-
   font-family: inherit;
   font-size: 12px;
   font-weight: 600;
-
   cursor: pointer;
   transition: all 0.2s ease;
 }
@@ -415,9 +388,7 @@
   border-color: #a64c4c;
 }
 
-/* ==========================================
-   PAGE CONTENT
-========================================== */
+/* PAGE CONTENT */
 
 .admin-layout .admin-page-content {
   flex: 1;
@@ -428,24 +399,18 @@
   margin: 0;
 }
 
-/* ==========================================
-   MOBILE MENU BUTTON
-========================================== */
+/* MOBILE MENU BUTTON */
 
 .admin-layout .admin-menu-toggle {
   width: 39px;
   height: 39px;
-
   display: none;
   align-items: center;
   justify-content: center;
-
   border: 1px solid #e1e9df;
   border-radius: 9px;
-
   background: #f4f7f2;
   color: #3d5a4c;
-
   cursor: pointer;
   transition: all 0.2s ease;
 }
@@ -460,9 +425,7 @@
   display: none;
 }
 
-/* ==========================================
-   TABLET
-========================================== */
+/* TABLET */
 
 @media (max-width: 900px) {
   .admin-layout .admin-sidebar {
@@ -477,9 +440,7 @@
   }
 }
 
-/* ==========================================
-   MOBILE
-========================================== */
+/* MOBILE */
 
 @media (max-width: 768px) {
   .admin-layout .admin-sidebar {
@@ -487,12 +448,9 @@
     top: 0;
     left: 0;
     bottom: 0;
-
     width: 265px;
     height: 100vh;
-
     flex: none;
-
     transform: translateX(-100%);
     transition: transform 0.3s ease;
   }
@@ -529,17 +487,13 @@
     position: fixed;
     inset: 0;
     z-index: 999;
-
     display: block;
-
     background: rgba(20, 32, 26, 0.5);
     backdrop-filter: blur(2px);
   }
 }
 
-/* ==========================================
-   SMALL MOBILE
-========================================== */
+/* SMALL MOBILE */
 
 @media (max-width: 480px) {
   .admin-layout .admin-topbar {
@@ -586,4 +540,26 @@
   .admin-layout *::after {
     transition-duration: 0.01ms !important;
   }
+}
+/* SIDEBAR MENU SPACING FIX */
+
+.admin-layout .admin-navigation {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+  padding: 5px 3px !important;
+}
+
+.admin-layout .admin-nav-link {
+  min-height: 52px !important;
+  padding: 10px 13px !important;
+  margin-bottom: 2px !important;
+  display: flex !important;
+  align-items: center !important;
+  border-radius: 11px !important;
+}
+
+.admin-layout .admin-nav-icon {
+  width: 34px !important;
+  height: 34px !important;
 }

@@ -18,22 +18,22 @@ const defaultCategories = [
   {
     id: "clothing",
     name: "Clothing",
-    image: "/images/clothing3.jpg",
+    image: "",
   },
   {
     id: "bags",
     name: "Bags",
-    image: "/images/handbag.jpg",
+    image: "",
   },
   {
     id: "shoes",
     name: "Shoes",
-    image: "/images/shoe2.jpg",
+    image: "",
   },
   {
     id: "accessories",
     name: "Accessories",
-    image: "/images/jewllery.jpg",
+    image: "",
   },
 ];
 
@@ -56,12 +56,14 @@ function AdminCategories() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+
   const [error, setError] = useState("");
 
   // Initialize default categories if collection is empty
   useEffect(() => {
-    let active = true;
-
     const initializeCategories = async () => {
       try {
         const categoriesRef = collection(db, "categories");
@@ -82,18 +84,11 @@ function AdminCategories() {
         }
       } catch (err) {
         console.log("Category Initialization Error:", err);
-
-        if (active) {
-          setError("Unable to initialize categories.");
-        }
+        setError("Unable to initialize categories.");
       }
     };
 
     initializeCategories();
-
-    return () => {
-      active = false;
-    };
   }, []);
 
   // Load categories in real time
@@ -140,12 +135,97 @@ function AdminCategories() {
     return () => unsubscribe();
   }, []);
 
+  // Upload category image to Cloudinary
+  const handleImageUpload = (e) => {
+    const file = e.target.files?.[0];
+
+    if (!file) return;
+
+    setError("");
+
+    if (!file.type.startsWith("image/")) {
+      setError("Please select a valid image file.");
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Image size must be less than 5 MB.");
+      e.target.value = "";
+      return;
+    }
+
+    const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME;
+    const uploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET;
+
+    if (!cloudName || !uploadPreset) {
+      setError("Cloudinary configuration is missing.");
+      e.target.value = "";
+      return;
+    }
+
+    setUploading(true);
+    setUploadProgress(0);
+
+    const formData = new FormData();
+
+    formData.append("file", file);
+    formData.append("upload_preset", uploadPreset);
+    formData.append("folder", "elan_categories");
+
+    const xhr = new XMLHttpRequest();
+
+    xhr.open(
+      "POST",
+      `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
+    );
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) {
+        const progress = Math.round((event.loaded / event.total) * 100);
+
+        setUploadProgress(progress);
+      }
+    };
+
+    xhr.onload = () => {
+      try {
+        const response = JSON.parse(xhr.responseText);
+
+        if (xhr.status >= 200 && xhr.status < 300) {
+          setImage(response.secure_url);
+          setUploadProgress(100);
+        } else {
+          setError(response.error?.message || "Image upload failed.");
+        }
+      } catch (err) {
+        console.log("Cloudinary Response Error:", err);
+        setError("Unable to process uploaded image.");
+      } finally {
+        setUploading(false);
+      }
+    };
+
+    xhr.onerror = () => {
+      setError("Image upload failed. Please check your internet.");
+      setUploading(false);
+    };
+
+    xhr.send(formData);
+    e.target.value = "";
+  };
+
   // Add or update category
   const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!name.trim()) {
       alert("Please enter a category name.");
+      return;
+    }
+
+    if (uploading) {
+      alert("Please wait until image upload finishes.");
       return;
     }
 
@@ -179,7 +259,6 @@ function AdminCategories() {
           (product) => product.category === oldCategory.name,
         );
 
-        // Update category and product documents in batches
         const chunkSize = 450;
 
         if (affectedProducts.length === 0) {
@@ -289,6 +368,8 @@ function AdminCategories() {
     setName("");
     setImage("");
     setEditId(null);
+    setUploadProgress(0);
+    setError("");
   };
 
   return (
@@ -310,15 +391,67 @@ function AdminCategories() {
             required
           />
 
-          <input
-            type="text"
-            placeholder="Category Image Path (e.g. /images/bag.jpg)"
-            value={image}
-            onChange={(e) => setImage(e.target.value)}
-          />
+          {/* CLOUDINARY IMAGE UPLOAD */}
+          <div className="admin-category-image-upload">
+            <label>Category Image</label>
+
+            <label
+              htmlFor="category-image"
+              className="admin-category-upload-btn"
+            >
+              {uploading ? "Uploading Image..." : "Choose Category Image"}
+            </label>
+
+            <input
+              id="category-image"
+              type="file"
+              accept="image/*"
+              onChange={handleImageUpload}
+              disabled={uploading}
+              hidden
+            />
+
+            <small>Upload JPG, PNG or WEBP. Maximum size 5 MB.</small>
+
+            {uploading && (
+              <div className="admin-category-progress">
+                <div>
+                  <span>Uploading...</span>
+                  <span>{uploadProgress}%</span>
+                </div>
+
+                <div className="admin-category-progress-track">
+                  <div
+                    className="admin-category-progress-fill"
+                    style={{ width: `${uploadProgress}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {image && (
+              <div className="admin-category-image-preview">
+                <img src={image} alt="Category preview" />
+
+                <button
+                  type="button"
+                  onClick={() => setImage("")}
+                  disabled={uploading}
+                >
+                  Remove Image
+                </button>
+              </div>
+            )}
+          </div>
+
+          {error && <p className="admin-login-error">{error}</p>}
 
           <div className="admin-form-buttons">
-            <button type="submit" className="admin-save-btn" disabled={saving}>
+            <button
+              type="submit"
+              className="admin-save-btn"
+              disabled={saving || uploading}
+            >
               {saving
                 ? "Saving..."
                 : editId

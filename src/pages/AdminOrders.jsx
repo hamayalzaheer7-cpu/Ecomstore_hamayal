@@ -223,7 +223,6 @@ function AdminOrders() {
       {/* Page Heading */}
       <div className="admin-orders-heading">
         <div>
-          <p>ÉLAN STUDIO / MANAGEMENT</p>
           <h1>Order Management</h1>
           <span>View customer orders and manage delivery status.</span>
         </div>

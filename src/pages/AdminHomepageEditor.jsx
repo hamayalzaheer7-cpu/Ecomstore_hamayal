@@ -399,7 +399,6 @@ function AdminHomepageEditor() {
       <div className="admin-products-header">
         <div>
           <h1>Homepage Editor</h1>
-          <p>Manage your store homepage content and sections.</p>
         </div>
 
         <Link to="/admin" className="admin-back-link">

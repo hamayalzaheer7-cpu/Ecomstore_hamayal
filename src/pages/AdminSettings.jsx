@@ -96,9 +96,6 @@ function AdminSettings() {
       {/* PAGE HEADING */}
       <div className="admin-settings-heading">
         <div>
-          <p className="admin-settings-breadcrumb">
-            {settings.storeName} / MANAGEMENT
-          </p>
 
           <h1>
             Store Settings

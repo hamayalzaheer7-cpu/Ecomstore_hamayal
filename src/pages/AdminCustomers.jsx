@@ -66,7 +66,6 @@ function AdminCustomers() {
     <main className="admin-customers-page">
       <div className="admin-customers-heading">
         <div>
-          <p>ÉLAN STUDIO / MANAGEMENT</p>
           <h1>Customers</h1>
           <span>View customer information and purchase history.</span>
         </div>

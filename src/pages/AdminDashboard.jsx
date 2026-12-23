@@ -987,3 +987,4 @@ function AdminDashboard() {
 }
 
 export default AdminDashboard;
+import "./AdminDashboard.css";
