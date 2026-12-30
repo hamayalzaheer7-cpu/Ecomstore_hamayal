@@ -1,0 +1,13 @@
+[
+  {
+    "id": "productsMigration",
+    "completedAt": "2026-12-15T06:53:55.871Z",
+    "completed": true,
+    "source": "localStorage"
+  },
+  {
+    "id": "reviewsMigration",
+    "completedAt": "2026-12-16T04:46:55.071Z",
+    "completed": true
+  }
+]

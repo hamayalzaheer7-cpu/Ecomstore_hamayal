@@ -1,0 +1,35 @@
+[
+  {
+    "id": 1797144802564,
+    "rating": 5,
+    "customerName": "hamayal",
+    "status": "rejected",
+    "reviewText": "amazing",
+    "date": "13/12/2026",
+    "showOnHome": true,
+    "approvedAt": "2026-12-21T06:02:57.538Z",
+    "productId": 2
+  },
+  {
+    "id": 1797144838281,
+    "rating": 5,
+    "customerName": "zara",
+    "productId": 14,
+    "status": "approved",
+    "date": "13/12/2026",
+    "reviewText": "what an elegent piece"
+  },
+  {
+    "id": "hBZvGB8wjt4tEoCjUKdI",
+    "showOnHome": true,
+    "customerName": "hamayal",
+    "approvedAt": "2026-12-22T13:04:28.001Z",
+    "createdAt": "2026-12-16T04:54:06.774Z",
+    "customerId": "4BD4nvSkxDTHn8QrYK9Em64mBEk1",
+    "productId": 6,
+    "rating": 4,
+    "status": "rejected",
+    "date": "16/12/2026",
+    "reviewText": "wow"
+  }
+]

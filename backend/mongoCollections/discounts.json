@@ -1,0 +1,12 @@
+[
+  {
+    "id": "XaCqLmkuFcrl4uxfI0Cu",
+    "code": "HAM20",
+    "active": true,
+    "type": "fixed",
+    "createdAt": "2026-12-21T05:32:14.635Z",
+    "minOrder": 3011,
+    "value": 234,
+    "expiry": "2026-12-31"
+  }
+]

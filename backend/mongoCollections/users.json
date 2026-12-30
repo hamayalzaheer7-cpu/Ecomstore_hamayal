@@ -1,0 +1,29 @@
+[
+  {
+    "id": "4BD4nvSkxDTHn8QrYK9Em64mBEk1",
+    "name": "zara",
+    "address": "",
+    "uid": "4BD4nvSkxDTHn8QrYK9Em64mBEk1",
+    "role": "customer",
+    "phone": "03778901143",
+    "createdAt": "2026-12-15T06:04:10.382Z",
+    "email": "zara@gmail.com"
+  },
+  {
+    "id": "CHfDfDUAZITNTdF8jgLxKkR4b963",
+    "role": "customer",
+    "createdAt": "2026-12-21T05:33:18.345Z",
+    "uid": "CHfDfDUAZITNTdF8jgLxKkR4b963",
+    "name": "eraj",
+    "address": "",
+    "email": "eraj@gmail.com",
+    "phone": "03667891177"
+  },
+  {
+    "id": "Env2NZyoBVMsiiQuwG2BQ7DE8683",
+    "email": "hamayaladmin@gmail.com",
+    "uid": "Env2NZyoBVMsiiQuwG2BQ7DE8683",
+    "name": "admin",
+    "role": "admin"
+  }
+]

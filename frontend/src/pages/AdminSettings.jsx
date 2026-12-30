@@ -3,6 +3,7 @@ import { Settings, Save } from "lucide-react";
 import { doc, onSnapshot, setDoc } from "firebase/firestore";
 import { db } from "../Config/firebase";
 import "./AdminSettings.css";
+import ExportFirebaseButton from "../Components/ExportFirebaseButton";
 
 const defaultSettings = {
   storeName: "ÉLAN STUDIO",
@@ -96,7 +97,6 @@ function AdminSettings() {
       {/* PAGE HEADING */}
       <div className="admin-settings-heading">
         <div>
-
           <h1>
             Store Settings
             <Settings size={24} />
@@ -123,6 +123,7 @@ function AdminSettings() {
           {/* STORE NAME */}
           <div className="admin-settings-field">
             <label htmlFor="storeName">Brand / Store Name</label>
+
             <input
               id="storeName"
               type="text"
@@ -137,6 +138,7 @@ function AdminSettings() {
           {/* EMAIL */}
           <div className="admin-settings-field">
             <label htmlFor="email">Contact Email</label>
+
             <input
               id="email"
               type="email"
@@ -150,6 +152,7 @@ function AdminSettings() {
           {/* PHONE */}
           <div className="admin-settings-field">
             <label htmlFor="phone">Phone Number</label>
+
             <input
               id="phone"
               type="tel"
@@ -163,6 +166,7 @@ function AdminSettings() {
           {/* CURRENCY */}
           <div className="admin-settings-field">
             <label htmlFor="currency">Currency</label>
+
             <select
               id="currency"
               name="currency"
@@ -170,6 +174,7 @@ function AdminSettings() {
               onChange={handleChange}
             >
               <option value="PKR">PKR - Pakistani Rupee</option>
+
               <option value="USD">USD - US Dollar</option>
             </select>
           </div>
@@ -177,6 +182,7 @@ function AdminSettings() {
           {/* ADDRESS */}
           <div className="admin-settings-field full-width">
             <label htmlFor="address">Store Address</label>
+
             <textarea
               id="address"
               name="address"
@@ -202,6 +208,18 @@ function AdminSettings() {
           </button>
         </div>
       </form>
+
+      {/* FIREBASE DATA EXPORT */}
+      <div style={{ marginTop: "25px" }}>
+        <h3>Database Migration</h3>
+
+        <p>
+          Export your existing Firebase data into a JSON file for MongoDB
+          migration.
+        </p>
+
+        <ExportFirebaseButton />
+      </div>
     </main>
   );
 }

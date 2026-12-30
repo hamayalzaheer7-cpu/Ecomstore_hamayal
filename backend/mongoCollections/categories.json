@@ -1,0 +1,26 @@
+[
+  {
+    "id": "accessories",
+    "image": "/images/jewllery.jpg",
+    "createdAt": "2026-12-16T05:48:24.904Z",
+    "name": "Accessories"
+  },
+  {
+    "id": "bags",
+    "createdAt": "2026-12-16T05:48:24.904Z",
+    "name": "Bags",
+    "image": "/images/handbag.jpg"
+  },
+  {
+    "id": "clothing",
+    "name": "Clothing",
+    "createdAt": "2026-12-16T05:48:24.904Z",
+    "image": "/images/clothing3.jpg"
+  },
+  {
+    "id": "shoes",
+    "image": "/images/shoe2.jpg",
+    "name": "Shoes",
+    "createdAt": "2026-12-16T05:48:24.904Z"
+  }
+]

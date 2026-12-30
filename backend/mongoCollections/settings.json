@@ -1,0 +1,88 @@
+[
+  {
+    "id": "homepageSettings",
+    "clothingImage": "/images/clothing1.jpg",
+    "newsletterButton": "Subscribe",
+    "bannerLabel": "STYLE THAT SPEAKS",
+    "promoImage": "/images/promo.jpg",
+    "accessoriesImage": "/images/ring.jpg",
+    "heroSubtitle": "THE NEW FASHION EXPERIENCE",
+    "trendingHeading": "Customer Favorites",
+    "heroDescription": "Elegance is an attitude. Make every moment yours.",
+    "trendingLabel": "TRENDING NOW",
+    "showTagSections": false,
+    "trendingDescription": "Discover our most loved styles.",
+    "promoLabel": "EXCLUSIVE COUPONS",
+    "promoDescription": "Enjoy exclusive discounts on your favourite styles.",
+    "newsletterHeading": "Join the ELAN Family",
+    "heroButton": "Explore Now",
+    "shoesImage": "/images/shoe1.jpg",
+    "trendingButton": "View All Products",
+    "promoHeading": "Use Our Coupons & Save More",
+    "bannerHeading": "Fashion Made For You",
+    "bagsImage": "/images/bag1.jpg",
+    "featuresHeading": "Why Choose ELAN",
+    "showFeaturedSection": false,
+    "bannerImage": "/images/center.jpg",
+    "announcement": "USE CUPPON ELAN20 FOR DISCOUNT",
+    "features": [
+      {
+        "icon": "⛟",
+        "text": "Free delivery on orders above Rs. 5,000.",
+        "title": "Free Shipping"
+      },
+      {
+        "icon": "↩",
+        "text": "Return within 7 days.",
+        "title": "Easy Returns"
+      },
+      {
+        "text": "Carefully selected fabrics.",
+        "title": "Premium Quality",
+        "icon": "⚖"
+      },
+      {
+        "text": "Safe and secure payment options.",
+        "icon": "🛡",
+        "title": "Secure Payment"
+      }
+    ],
+    "heroHeading": "Discover Your Personal Style",
+    "promoButton": "Explore Collection",
+    "showAllProductsSection": true,
+    "testimonialsHeading": "What Our Customers Say",
+    "bannerDescription": "Explore thoughtfully selected pieces.",
+    "showSaleSection": true,
+    "newsletterDescription": "Get early access to new arrivals and offers.",
+    "trendingItems": [
+      {
+        "name": "Classic Kurta",
+        "price": "4500",
+        "image": "/images/kurti.jpg"
+      },
+      {
+        "name": "Summer Dress",
+        "price": "6200",
+        "image": "/images/clothing1.jpg"
+      },
+      {
+        "name": "Casual Co-ord Set",
+        "price": "5800",
+        "image": "/images/clothing2.jpg"
+      },
+      {
+        "image": "/images/abaya.jpg",
+        "price": "7500",
+        "name": "Elegant Abaya"
+      }
+    ]
+  },
+  {
+    "id": "storeSettings",
+    "currency": "PKR",
+    "phone": "031234567",
+    "storeName": "hamayal",
+    "email": "haza@gmail.com",
+    "address": "dfghjk"
+  }
+]

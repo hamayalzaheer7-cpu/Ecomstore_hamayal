@@ -1,0 +1,126 @@
+[
+  {
+    "id": "ELAN253615",
+    "email": "eraj@gmail.com",
+    "status": "Processing",
+    "shipping": 0,
+    "discountAmount": 234,
+    "customer": {
+      "name": "eraj",
+      "id": "CHfDfDUAZITNTdF8jgLxKkR4b963",
+      "phone": "03118956677",
+      "postalCode": "8487498",
+      "address": "dbjbsiabj#6736bfvjbvjjv",
+      "email": "eraj@gmail.com",
+      "city": "sdbcjbsjd"
+    },
+    "products": [
+      {
+        "selectedColor": "",
+        "id": 5,
+        "name": "Elegant Handbag",
+        "image": "/images/bag1.jpg",
+        "quantity": 1,
+        "category": "Bags",
+        "discountPercent": 0,
+        "description": "An elegant handbag that adds a refined touch to your look.",
+        "selectedSize": "",
+        "originalPrice": 2800,
+        "price": 2800
+      },
+      {
+        "id": 6,
+        "stock": 10,
+        "selectedColor": "",
+        "price": 3200,
+        "category": "Bags",
+        "selectedSize": "",
+        "image": "/images/bag3.jpg",
+        "isFeatured": false,
+        "showOnStore": true,
+        "images": [
+          "/images/bag3.jpg"
+        ],
+        "tags": [],
+        "featured": false,
+        "discountPercent": 0,
+        "isHidden": false,
+        "name": "white classy",
+        "quantity": 1,
+        "description": "A stylish shoulder bag for everyday use.dhjskabdbffbbjfbjf",
+        "originalPrice": 3200
+      }
+    ],
+    "updatedAt": "2026-12-21T05:41:02.289Z",
+    "deliveryAddress": {
+      "city": "sdbcjbsjd",
+      "fullName": "eraj",
+      "postalCode": "8487498",
+      "phone": "03118956677",
+      "address": "dbjbsiabj#6736bfvjbvjjv"
+    },
+    "total": 5766,
+    "paymentMethod": "Cash on Delivery",
+    "savedAddressId": null,
+    "createdAt": "2026-12-21T05:34:12.534Z",
+    "customerPhone": "03118956677",
+    "orderId": "ELAN253615",
+    "subtotal": 6000,
+    "customerId": "CHfDfDUAZITNTdF8jgLxKkR4b963",
+    "customerName": "eraj",
+    "discountCode": "HAM20",
+    "customerEmail": "eraj@gmail.com",
+    "orderDate": "12/21/2026, 10:34:13 AM"
+  },
+  {
+    "id": "ELAN739494",
+    "orderDate": "12/21/2026, 10:42:19 AM",
+    "createdAt": "2026-12-21T05:42:19.379Z",
+    "subtotal": 8400,
+    "savedAddressId": null,
+    "deliveryAddress": {
+      "postalCode": "2345",
+      "address": "etrtfcghvjbkn",
+      "city": "dfghj",
+      "fullName": "eraj",
+      "phone": "03778226633"
+    },
+    "customerName": "eraj",
+    "discountCode": "",
+    "total": 8400,
+    "customerId": "CHfDfDUAZITNTdF8jgLxKkR4b963",
+    "updatedAt": "2026-12-23T07:38:30.499Z",
+    "orderId": "ELAN739494",
+    "products": [
+      {
+        "description": "Comfortable and stylish shoes for every occasion.",
+        "name": "Modern Shoes",
+        "quantity": 2,
+        "image": "/images/shoe1.jpg",
+        "id": 9,
+        "category": "Shoes",
+        "discountPercent": 0,
+        "price": 4200,
+        "selectedColor": "",
+        "selectedSize": "",
+        "originalPrice": 4200
+      }
+    ],
+    "customer": {
+      "email": "eraj@gmail.com",
+      "phone": "03778226633",
+      "city": "dfghj",
+      "id": "CHfDfDUAZITNTdF8jgLxKkR4b963",
+      "name": "eraj",
+      "postalCode": "2345",
+      "address": "etrtfcghvjbkn"
+    },
+    "email": "eraj@gmail.com",
+    "status": "Delivered",
+    "customerEmail": "eraj@gmail.com",
+    "discountAmount": 0,
+    "shipping": 0,
+    "customerPhone": "03778226633",
+    "paymentMethod": "Cash on Delivery"
+  }
+]
