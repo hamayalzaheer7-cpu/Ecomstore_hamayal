@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { collection, onSnapshot, doc } from "firebase/firestore";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
@@ -12,7 +11,6 @@ import {
 } from "lucide-react";
 
 import Category from "../Components/Category";
-import { db } from "../Config/firebase";
 
 function Home() {
   const defaultContent = {
@@ -89,25 +87,100 @@ function Home() {
   const [reviews, setReviews] = useState([]);
   const [brandName, setBrandName] = useState("ÉLAN STUDIO");
 
-  // LOAD STORE BRANDING
+  // GET SETTINGS FROM MONGODB
   useEffect(() => {
-    const unsubscribe = onSnapshot(
-      doc(db, "settings", "storeSettings"),
-      (snapshot) => {
-        if (snapshot.exists()) {
-          const settings = snapshot.data();
+    const fetchSettings = async () => {
+      try {
+        const response = await fetch("http://localhost:5000/api/settings");
 
-          setBrandName(
-            settings.storeName?.trim() || "ÉLAN STUDIO"
-          );
+        if (!response.ok) {
+          throw new Error("Unable to fetch settings.");
         }
-      },
-      (error) => {
-        console.log("Store Settings Error:", error);
-      }
-    );
 
-    return () => unsubscribe();
+        const result = await response.json();
+
+        const allSettings = Array.isArray(result)
+          ? result
+          : result.settings || [result];
+
+        // Store branding
+        const storeSettings = allSettings.find(
+          (item) =>
+            item.id === "storeSettings" ||
+            item.key === "storeSettings" ||
+            item._id === "storeSettings",
+        );
+
+        if (storeSettings) {
+          setBrandName(storeSettings.storeName?.trim() || "ÉLAN STUDIO");
+        }
+
+        // Homepage content
+        const homepageSettings = allSettings.find(
+          (item) =>
+            item.id === "homepageSettings" ||
+            item.key === "homepageSettings" ||
+            item._id === "homepageSettings",
+        );
+
+        if (homepageSettings) {
+          const savedContent =
+            homepageSettings.value && typeof homepageSettings.value === "object"
+              ? homepageSettings.value
+              : homepageSettings;
+
+          setContent({
+            ...defaultContent,
+            ...savedContent,
+            features: Array.isArray(savedContent.features)
+              ? savedContent.features
+              : defaultContent.features,
+            trendingItems: Array.isArray(savedContent.trendingItems)
+              ? savedContent.trendingItems
+              : defaultContent.trendingItems,
+          });
+        } else {
+          const saved = JSON.parse(
+            localStorage.getItem("elan-homepage") || "{}",
+          );
+
+          setContent({
+            ...defaultContent,
+            ...saved,
+            features: Array.isArray(saved.features)
+              ? saved.features
+              : defaultContent.features,
+            trendingItems: Array.isArray(saved.trendingItems)
+              ? saved.trendingItems
+              : defaultContent.trendingItems,
+          });
+        }
+      } catch (error) {
+        console.error("Homepage Settings Error:", error);
+
+        // Use locally saved homepage content if API fails
+        try {
+          const saved = JSON.parse(
+            localStorage.getItem("elan-homepage") || "{}",
+          );
+
+          setContent({
+            ...defaultContent,
+            ...saved,
+            features: Array.isArray(saved.features)
+              ? saved.features
+              : defaultContent.features,
+            trendingItems: Array.isArray(saved.trendingItems)
+              ? saved.trendingItems
+              : defaultContent.trendingItems,
+          });
+        } catch (localError) {
+          console.error("Local Homepage Content Error:", localError);
+        }
+      }
+    };
+
+    fetchSettings();
   }, []);
 
   // DYNAMIC BRAND HEADINGS
@@ -123,98 +196,70 @@ function Home() {
       ? `Join the ${brandName} Family`
       : content.newsletterHeading;
 
-  // LOAD HOMEPAGE CONTENT
+  // LOAD PRODUCTS FROM MONGODB
   useEffect(() => {
-    const unsubscribe = onSnapshot(
-      doc(db, "settings", "homepageSettings"),
-      (snapshot) => {
-        if (snapshot.exists()) {
-          const savedContent = snapshot.data();
+    const fetchProducts = async () => {
+      try {
+        const response = await fetch("http://localhost:5000/api/products");
 
-          setContent({
-            ...defaultContent,
-            ...savedContent,
-            features: Array.isArray(savedContent.features)
-              ? savedContent.features
-              : defaultContent.features,
-            trendingItems: Array.isArray(savedContent.trendingItems)
-              ? savedContent.trendingItems
-              : defaultContent.trendingItems,
-          });
-        } else {
-          const saved = JSON.parse(
-            localStorage.getItem("elan-homepage") || "{}"
+        if (!response.ok) {
+          throw new Error("Unable to fetch products.");
+        }
+
+        const result = await response.json();
+
+        const loadedProducts = Array.isArray(result)
+          ? result
+          : result.products || [];
+
+        const visibleProducts = loadedProducts
+          .map((product) => ({
+            ...product,
+            id: product.id || product._id,
+          }))
+          .filter(
+            (product) =>
+              product.isHidden !== true && product.showOnStore !== false,
           );
 
-          setContent({
-            ...defaultContent,
-            ...saved,
-            features: Array.isArray(saved.features)
-              ? saved.features
-              : defaultContent.features,
-            trendingItems: Array.isArray(saved.trendingItems)
-              ? saved.trendingItems
-              : defaultContent.trendingItems,
-          });
-        }
-      },
-      (error) => {
-        console.log("Homepage Content Error:", error);
-      }
-    );
-
-    return () => unsubscribe();
-  }, []);
-
-  // LOAD PRODUCTS
-  useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, "products"),
-      (snapshot) => {
-        const loadedProducts = snapshot.docs.map((item) => ({
-          ...item.data(),
-          id: item.id,
-        }));
-
-        const visibleProducts = loadedProducts.filter(
-          (product) =>
-            product.isHidden !== true && product.showOnStore !== false
-        );
-
         setProducts(visibleProducts);
-      },
-      (error) => {
-        console.log("Homepage Products Error:", error);
+      } catch (error) {
+        console.error("Homepage Products Error:", error);
       }
-    );
+    };
 
-    return () => unsubscribe();
+    fetchProducts();
   }, []);
 
-  // LOAD APPROVED REVIEWS
+  // LOAD APPROVED REVIEWS FROM MONGODB
   useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, "reviews"),
-      (snapshot) => {
-        const loadedReviews = snapshot.docs.map((item) => ({
-          ...item.data(),
-          firestoreId: item.id,
-        }));
+    const fetchReviews = async () => {
+      try {
+        const response = await fetch("http://localhost:5000/api/reviews");
+
+        if (!response.ok) {
+          throw new Error("Unable to fetch reviews.");
+        }
+
+        const result = await response.json();
+
+        const loadedReviews = Array.isArray(result)
+          ? result
+          : result.reviews || [];
 
         const approvedReviews = loadedReviews.filter(
           (review) =>
             (review.status === "approved" || !review.status) &&
-            review.showOnHome !== false
+            review.showOnHome !== false,
         );
 
         setReviews(approvedReviews);
-      },
-      (error) => {
-        console.log("Homepage Reviews Error:", error);
+      } catch (error) {
+        console.error("Homepage Reviews Error:", error);
       }
-    );
+    };
 
-    return () => unsubscribe();
+    fetchReviews();
   }, []);
 
   // PRODUCT HELPERS
@@ -266,7 +311,7 @@ function Home() {
   const formatPrice = (price) => Number(price || 0).toLocaleString("en-PK");
 
   const featuredProducts = products.filter(
-    (product) => product.featured === true || product.isFeatured === true
+    (product) => product.featured === true || product.isFeatured === true,
   );
 
   const saleProducts = products.filter(isOnSale);
@@ -353,9 +398,7 @@ function Home() {
             const stock = Number(product.stock);
             const tags = getProductTags(product);
             const soldOut =
-              product.stock !== undefined &&
-              product.stock !== "" &&
-              stock <= 0;
+              product.stock !== undefined && product.stock !== "" && stock <= 0;
 
             return (
               <Link
@@ -546,7 +589,7 @@ function Home() {
         renderProductSection(
           "Featured Products",
           "Our specially selected products for you.",
-          featuredProducts
+          featuredProducts,
         )}
 
       {/* SALE PRODUCTS */}
@@ -554,7 +597,7 @@ function Home() {
         renderProductSection(
           "Shop The Sale",
           "Discover your favorites at exclusive prices.",
-          saleProducts
+          saleProducts,
         )}
 
       {/* TAG COLLECTIONS */}
@@ -565,11 +608,10 @@ function Home() {
             `Explore our ${tag} collection.`,
             products.filter((product) =>
               getProductTags(product).some(
-                (productTag) =>
-                  productTag.toLowerCase() === tag.toLowerCase()
-              )
-            )
-          )
+                (productTag) => productTag.toLowerCase() === tag.toLowerCase(),
+              ),
+            ),
+          ),
         )}
 
       {/* CUSTOMER FAVORITES */}
@@ -602,9 +644,7 @@ function Home() {
                   }}
                 />
 
-                <span className="home-v2-favorite-number">
-                  0{index + 1}
-                </span>
+                <span className="home-v2-favorite-number">0{index + 1}</span>
               </div>
 
               <div className="home-v2-favorite-info">
@@ -628,7 +668,7 @@ function Home() {
         renderProductSection(
           "Explore All Products",
           "Find something special for every occasion.",
-          products
+          products,
         )}
 
       {/* PROMOTION */}
@@ -664,7 +704,7 @@ function Home() {
           {testimonials.slice(0, 3).map((review, index) => (
             <div
               className="home-v2-testimonial-card"
-              key={review.firestoreId || review.id || index}
+              key={review._id || review.id || index}
             >
               <div className="home-v2-stars">
                 {[1, 2, 3, 4, 5].map((star) => (

@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
-import { doc, setDoc, serverTimestamp, onSnapshot } from "firebase/firestore";
 import {
   ArrowLeft,
   Eye,
@@ -13,7 +11,7 @@ import {
   UserPlus,
 } from "lucide-react";
 
-import { auth, db } from "../Config/firebase";
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 function CustomerSignup() {
   const [name, setName] = useState("");
@@ -28,80 +26,83 @@ function CustomerSignup() {
   const navigate = useNavigate();
   const location = useLocation();
 
+  // Get Store Settings from MongoDB
   useEffect(() => {
-    const unsubscribe = onSnapshot(
-      doc(db, "settings", "storeSettings"),
-      (snapshot) => {
-        if (snapshot.exists()) {
-          const data = snapshot.data();
-          setStoreName(data.storeName || "ÉLAN STUDIO");
-        }
-      },
-      (err) => console.error("Store settings error:", err),
-    );
+    const getStoreSettings = async () => {
+      try {
+        const response = await fetch(`${API_URL}/api/settings`);
 
-    return () => unsubscribe();
+        if (!response.ok) {
+          throw new Error("Unable to load store settings.");
+        }
+
+        const settings = await response.json();
+
+        const storeSettings = settings.find(
+          (setting) => setting.id === "storeSettings",
+        );
+
+        if (storeSettings?.storeName) {
+          setStoreName(storeSettings.storeName);
+        }
+      } catch (error) {
+        console.error("Store Settings Error:", error);
+      }
+    };
+
+    getStoreSettings();
   }, []);
 
+  // Customer Signup
   const handleSignup = async (e) => {
     e.preventDefault();
+
     setError("");
     setLoading(true);
 
     try {
-      const userCredential = await createUserWithEmailAndPassword(
-        auth,
-        email.trim().toLowerCase(),
-        password,
-      );
-
-      const user = userCredential.user;
-
-      await updateProfile(user, {
-        displayName: name.trim(),
+      const response = await fetch(`${API_URL}/api/auth/signup`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim().toLowerCase(),
+          phone: phone.trim(),
+          password,
+        }),
       });
 
-      await setDoc(doc(db, "users", user.uid), {
-        uid: user.uid,
-        name: name.trim(),
-        email: user.email,
-        phone: phone.trim(),
-        address: "",
-        role: "customer",
-        createdAt: serverTimestamp(),
-      });
+      const data = await response.json();
 
+      if (!response.ok) {
+        throw new Error(data.message || "Signup failed.");
+      }
+
+      // Save JWT Token
+      localStorage.setItem("elan-customer-token", data.token);
+
+      // Save Customer Information
       const customer = {
-        id: user.uid,
-        name: name.trim(),
-        email: user.email,
+        id: data.user.id,
+        name: data.user.name,
+        email: data.user.email,
         phone: phone.trim(),
-        role: "customer",
+        role: data.user.role,
       };
 
       localStorage.setItem("elan-customer-login", JSON.stringify(customer));
+
       window.dispatchEvent(new Event("customer-login-updated"));
 
       const destination = location.state?.from || "/customer-dashboard";
+
       navigate(destination, { replace: true });
     } catch (err) {
       console.error("Customer Signup Error:", err);
 
-      if (err.code === "auth/email-already-in-use") {
-        setError("This email is already registered.");
-      } else if (err.code === "auth/invalid-email") {
-        setError("Please enter a valid email address.");
-      } else if (err.code === "auth/weak-password") {
-        setError("Password must be at least 6 characters.");
-      } else if (err.code === "auth/network-request-failed") {
-        setError("Network error. Please check your internet connection.");
-      } else if (err.code === "permission-denied") {
-        setError("Database permission denied. Please check Firebase Rules.");
-      } else {
-        setError(
-          "Something went wrong. Please try again or check your Firebase settings.",
-        );
-      }
+      setError(err.message || "Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -118,12 +119,16 @@ function CustomerSignup() {
 
           <div className="customer-auth-visual-content">
             <span className="customer-auth-eyebrow">A LITTLE MORE YOU</span>
+
             <h1>Make room for your next favourite.</h1>
+
             <p>
               Create your account to save the pieces you love and keep
               everything about your shopping journey in one place.
             </p>
+
             <div className="customer-auth-visual-line" />
+
             <span className="customer-auth-visual-brand">{storeName}</span>
           </div>
         </div>
@@ -138,15 +143,19 @@ function CustomerSignup() {
           </div>
 
           <span className="customer-auth-eyebrow">JOIN OUR COMMUNITY</span>
+
           <h2>Create your account</h2>
+
           <p className="customer-auth-subtitle">
             Fill in your details to get started.
           </p>
 
           <form className="customer-auth-form" onSubmit={handleSignup}>
             <label htmlFor="customer-signup-name">Full name</label>
+
             <div className="customer-auth-input-wrap">
               <UserRound size={18} />
+
               <input
                 id="customer-signup-name"
                 type="text"
@@ -159,8 +168,10 @@ function CustomerSignup() {
             </div>
 
             <label htmlFor="customer-signup-email">Email address</label>
+
             <div className="customer-auth-input-wrap">
               <Mail size={18} />
+
               <input
                 id="customer-signup-email"
                 type="email"
@@ -173,8 +184,10 @@ function CustomerSignup() {
             </div>
 
             <label htmlFor="customer-signup-phone">Phone number</label>
+
             <div className="customer-auth-input-wrap">
               <Phone size={18} />
+
               <input
                 id="customer-signup-phone"
                 type="tel"
@@ -187,8 +200,10 @@ function CustomerSignup() {
             </div>
 
             <label htmlFor="customer-signup-password">Password</label>
+
             <div className="customer-auth-input-wrap">
               <LockKeyhole size={18} />
+
               <input
                 id="customer-signup-password"
                 type={showPassword ? "text" : "password"}
@@ -199,6 +214,7 @@ function CustomerSignup() {
                 minLength={6}
                 required
               />
+
               <button
                 type="button"
                 className="customer-auth-password-toggle"

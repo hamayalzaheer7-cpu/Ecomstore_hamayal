@@ -1,14 +1,7 @@
 import { useEffect, useState } from "react";
 import { Tag, Plus, Pencil, Trash2, X } from "lucide-react";
-import {
-  collection,
-  addDoc,
-  updateDoc,
-  deleteDoc,
-  doc,
-  onSnapshot,
-} from "firebase/firestore";
-import { db } from "../Config/firebase";
+
+const API_URL = "http://localhost:5000/api/discounts";
 
 function AdminDiscounts() {
   const [discounts, setDiscounts] = useState([]);
@@ -38,35 +31,41 @@ function AdminDiscounts() {
 
   const today = getToday();
 
-  // Firebase se real-time discounts fetch karo
+  // GET ALL DISCOUNTS FROM MONGODB
+  const fetchDiscounts = async () => {
+    try {
+      const response = await fetch(API_URL);
+
+      if (!response.ok) {
+        throw new Error("Unable to load coupons.");
+      }
+
+      const data = await response.json();
+
+      setDiscounts(Array.isArray(data) ? data : []);
+    } catch (error) {
+      console.error("Error fetching discounts:", error);
+      alert("Unable to load coupons from MongoDB.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, "discounts"),
-      (snapshot) => {
-        const firebaseDiscounts = snapshot.docs.map((discountDoc) => ({
-          ...discountDoc.data(),
-          id: discountDoc.id,
-        }));
-
-        setDiscounts(firebaseDiscounts);
-        setLoading(false);
-      },
-      (error) => {
-        console.error("Error fetching discounts:", error);
-        alert("Unable to load coupons from Firebase.");
-        setLoading(false);
-      },
-    );
-
-    return () => unsubscribe();
+    fetchDiscounts();
   }, []);
+
+  // Get MongoDB ID or legacy ID
+  const getDiscountId = (discount) => {
+    return discount._id || discount.id || discount.code;
+  };
 
   // Form input changes
   const handleChange = (e) => {
-    setFormData({
-      ...formData,
+    setFormData((prev) => ({
+      ...prev,
       [e.target.name]: e.target.value,
-    });
+    }));
   };
 
   // Reset form
@@ -83,7 +82,7 @@ function AdminDiscounts() {
     setShowForm(false);
   };
 
-  // Create or update coupon
+  // CREATE OR UPDATE COUPON
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -121,7 +120,8 @@ function AdminDiscounts() {
     // Check duplicate coupon code
     const duplicate = discounts.some(
       (discount) =>
-        discount.code?.toUpperCase() === code && discount.id !== editId,
+        discount.code?.toUpperCase() === code &&
+        getDiscountId(discount) !== editId,
     );
 
     if (duplicate) {
@@ -140,31 +140,53 @@ function AdminDiscounts() {
     try {
       setSaving(true);
 
+      let response;
+
       if (editId) {
-        // Update existing coupon
-        await updateDoc(doc(db, "discounts", editId), {
-          ...discountData,
-          updatedAt: new Date(),
+        // UPDATE EXISTING COUPON
+        response = await fetch(`${API_URL}/${encodeURIComponent(editId)}`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            ...discountData,
+            updatedAt: new Date().toISOString(),
+          }),
         });
       } else {
-        // Create new coupon
-        await addDoc(collection(db, "discounts"), {
-          ...discountData,
-          active: true,
-          createdAt: new Date(),
+        // CREATE NEW COUPON
+        response = await fetch(API_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            ...discountData,
+            active: true,
+            isActive: true,
+            createdAt: new Date().toISOString(),
+          }),
         });
       }
 
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to save coupon.");
+      }
+
+      await fetchDiscounts();
       resetForm();
     } catch (error) {
       console.error("Error saving coupon:", error);
-      alert("Unable to save coupon. Please try again.");
+      alert(error.message || "Unable to save coupon. Please try again.");
     } finally {
       setSaving(false);
     }
   };
 
-  // Edit coupon
+  // EDIT COUPON
   const handleEdit = (discount) => {
     setFormData({
       code: discount.code || "",
@@ -174,38 +196,70 @@ function AdminDiscounts() {
       expiry: discount.expiry || "",
     });
 
-    setEditId(discount.id);
+    setEditId(getDiscountId(discount));
     setShowForm(true);
   };
 
-  // Delete coupon
-  const handleDelete = async (id) => {
+  // DELETE COUPON
+  const handleDelete = async (discount) => {
+    const id = getDiscountId(discount);
+
     if (window.confirm("Are you sure you want to delete this coupon?")) {
       try {
-        await deleteDoc(doc(db, "discounts", id));
+        const response = await fetch(`${API_URL}/${encodeURIComponent(id)}`, {
+          method: "DELETE",
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || "Unable to delete coupon.");
+        }
+
+        await fetchDiscounts();
       } catch (error) {
         console.error("Error deleting coupon:", error);
-        alert("Unable to delete coupon. Please try again.");
+        alert(error.message || "Unable to delete coupon. Please try again.");
       }
     }
   };
 
-  // Activate / Deactivate coupon
+  // ACTIVATE / DEACTIVATE COUPON
   const toggleStatus = async (discount) => {
     try {
-      await updateDoc(doc(db, "discounts", discount.id), {
-        active: !discount.active,
-        updatedAt: new Date(),
+      const id = getDiscountId(discount);
+
+      const response = await fetch(`${API_URL}/${encodeURIComponent(id)}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          active: !discount.active,
+          isActive: !discount.active,
+          updatedAt: new Date().toISOString(),
+        }),
       });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to update coupon status.");
+      }
+
+      await fetchDiscounts();
     } catch (error) {
       console.error("Error updating coupon status:", error);
-      alert("Unable to update coupon status.");
+      alert(error.message || "Unable to update coupon status.");
     }
   };
 
-  // Active coupons count
+  // ACTIVE COUPONS COUNT
   const activeDiscounts = discounts.filter(
-    (discount) => discount.active && discount.expiry >= today,
+    (discount) =>
+      discount.active !== false &&
+      discount.isActive !== false &&
+      discount.expiry >= today,
   ).length;
 
   return (
@@ -372,10 +426,14 @@ function AdminDiscounts() {
               <tbody>
                 {discounts.map((discount) => {
                   const expired = discount.expiry < today;
-                  const isActive = discount.active && !expired;
+
+                  const isActive =
+                    discount.active !== false &&
+                    discount.isActive !== false &&
+                    !expired;
 
                   return (
-                    <tr key={discount.id}>
+                    <tr key={getDiscountId(discount)}>
                       <td>
                         <strong>{discount.code}</strong>
                       </td>
@@ -421,7 +479,7 @@ function AdminDiscounts() {
                           </button>
 
                           <button
-                            onClick={() => handleDelete(discount.id)}
+                            onClick={() => handleDelete(discount)}
                             title="Delete Coupon"
                           >
                             <Trash2 size={17} />

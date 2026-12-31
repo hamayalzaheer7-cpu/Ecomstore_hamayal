@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
-import { db } from "../Config/firebase";
 
 function MyOrders() {
   const [customer] = useState(() => {
@@ -12,104 +10,102 @@ function MyOrders() {
     }
   });
 
-  const [orderSources, setOrderSources] = useState({
-    customerId: [],
-    customerEmail: [],
-    email: [],
-    nestedCustomerId: [],
-  });
-
+  const [allOrders, setAllOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Fetch current customer's orders from Firebase
+  // Fetch current customer's orders from MongoDB API
   useEffect(() => {
-    const customerId = customer.id;
-    const customerEmail = String(customer.email || "")
-      .trim()
-      .toLowerCase();
+    const fetchOrders = async () => {
+      const customerId = customer.id || customer._id || customer.uid;
 
-    if (!customerId && !customerEmail) {
-      setLoading(false);
-      setError("Please login to view your orders.");
-      return;
-    }
+      const customerEmail = String(customer.email || "")
+        .trim()
+        .toLowerCase();
 
-    const unsubscribers = [];
-    const ordersRef = collection(db, "orders");
+      if (!customerId && !customerEmail) {
+        setLoading(false);
+        setError("Please login to view your orders.");
+        return;
+      }
 
-    const listenToOrders = (sourceName, field, value) => {
-      if (!value) return;
+      try {
+        const token = localStorage.getItem("elan-customer-token");
 
-      const ordersQuery = query(ordersRef, where(field, "==", value));
+        const response = await fetch("http://localhost:5000/api/orders", {
+          headers: {
+            Authorization: token ? `Bearer ${token}` : "",
+          },
+        });
 
-      const unsubscribe = onSnapshot(
-        ordersQuery,
-        (snapshot) => {
-          const fetchedOrders = snapshot.docs.map((document) => ({
-            ...document.data(),
-            firestoreId: document.id,
-            orderId: document.data().orderId || document.id,
-          }));
+        if (!response.ok) {
+          throw new Error("Unable to fetch orders.");
+        }
 
-          setOrderSources((previous) => ({
-            ...previous,
-            [sourceName]: fetchedOrders,
-          }));
+        const result = await response.json();
 
-          setLoading(false);
-          setError("");
-        },
-        (err) => {
-          console.error(`Orders fetch error (${field}):`, err);
-          setError("Unable to load your orders. Please try again.");
-          setLoading(false);
-        },
-      );
+        const ordersData = Array.isArray(result) ? result : result.orders || [];
 
-      unsubscribers.push(unsubscribe);
+        // Filter orders belonging to the logged-in customer
+        const customerOrders = ordersData.filter((order) => {
+          const orderCustomerId =
+            order.customerId ||
+            order.customer?.id ||
+            order.customer?._id ||
+            order.uid;
+
+          const orderEmails = [
+            order.customerEmail,
+            order.email,
+            order.customer?.email,
+          ]
+            .filter(Boolean)
+            .map((email) => String(email).trim().toLowerCase());
+
+          const idMatches =
+            customerId &&
+            orderCustomerId &&
+            String(orderCustomerId) === String(customerId);
+
+          const emailMatches =
+            customerEmail && orderEmails.includes(customerEmail);
+
+          return idMatches || emailMatches;
+        });
+
+        setAllOrders(customerOrders);
+        setError("");
+      } catch (err) {
+        console.error("Orders fetch error:", err);
+        setError("Unable to load your orders. Please try again.");
+      } finally {
+        setLoading(false);
+      }
     };
 
-    // Match all supported customer fields
-    listenToOrders("customerId", "customerId", customerId);
+    fetchOrders();
+  }, [customer]);
 
-    listenToOrders("customerEmail", "customerEmail", customerEmail);
-
-    listenToOrders("email", "email", customerEmail);
-
-    listenToOrders("nestedCustomerId", "customer.id", customerId);
-
-    return () => {
-      unsubscribers.forEach((unsubscribe) => unsubscribe());
-    };
-  }, [customer.id, customer.email]);
-
-  // Combine orders and remove duplicates
+  // Sort orders: latest first and remove duplicates
   const orders = useMemo(() => {
     const uniqueOrders = new Map();
 
-    Object.values(orderSources)
-      .flat()
-      .forEach((order) => {
-        uniqueOrders.set(order.firestoreId, order);
-      });
+    allOrders.forEach((order) => {
+      const uniqueId =
+        order._id || order.id || order.orderId || order.orderNumber;
 
-    const allOrders = Array.from(uniqueOrders.values());
+      if (uniqueId) {
+        uniqueOrders.set(String(uniqueId), order);
+      }
+    });
 
-    // Latest orders first
-    allOrders.sort((a, b) => {
+    const sortedOrders = Array.from(uniqueOrders.values());
+
+    sortedOrders.sort((a, b) => {
       const getTime = (order) => {
         const date = order.createdAt || order.orderDate || order.date;
 
         if (!date) return 0;
-
-        if (typeof date.toMillis === "function") {
-          return date.toMillis();
-        }
-
-        if (date.seconds) {
-          return date.seconds * 1000;
-        }
 
         return new Date(date).getTime() || 0;
       };
@@ -117,19 +113,14 @@ function MyOrders() {
       return getTime(b) - getTime(a);
     });
 
-    return allOrders;
-  }, [orderSources]);
+    return sortedOrders;
+  }, [allOrders]);
 
   // Date formatting
   const formatDate = (date) => {
     if (!date) return "N/A";
 
-    const formattedDate =
-      typeof date.toDate === "function"
-        ? date.toDate()
-        : date.seconds
-          ? new Date(date.seconds * 1000)
-          : new Date(date);
+    const formattedDate = new Date(date);
 
     if (Number.isNaN(formattedDate.getTime())) {
       return "N/A";
@@ -169,20 +160,24 @@ function MyOrders() {
           {orders.map((order, index) => (
             <div
               className="order-card"
-              key={order.firestoreId || order.orderId || index}
+              key={order._id || order.id || order.orderId || index}
             >
               <div className="order-header">
                 <div>
                   <p>ORDER ID</p>
-                  <h3>{order.orderId}</h3>
+                  <h3>{order.orderId || order.orderNumber || order._id}</h3>
                 </div>
 
                 <span
-                  className={`order-status ${(order.status || "Pending")
+                  className={`order-status ${(
+                    order.status ||
+                    order.orderStatus ||
+                    "Pending"
+                  )
                     .toLowerCase()
                     .replace(/\s+/g, "-")}`}
                 >
-                  {order.status || "Pending"}
+                  {order.status || order.orderStatus || "Pending"}
                 </span>
               </div>
 
@@ -214,46 +209,50 @@ function MyOrders() {
 
                 <p>
                   <strong>Payment:</strong>{" "}
-                  {order.paymentMethod || "Cash on Delivery"}
+                  {order.paymentMethod ||
+                    order.payment?.method ||
+                    "Cash on Delivery"}
                 </p>
               </div>
 
               <div className="ordered-products">
                 <h4>Products</h4>
 
-                {(order.products || []).map((product, productIndex) => (
-                  <div
-                    className="ordered-product"
-                    key={`${product.id || product.name}-${productIndex}`}
-                  >
-                    <img
-                      src={product.image || "/placeholder.png"}
-                      alt={product.name || "Product"}
-                    />
+                {(order.products || order.items || []).map(
+                  (product, productIndex) => (
+                    <div
+                      className="ordered-product"
+                      key={`${product.id || product.name}-${productIndex}`}
+                    >
+                      <img
+                        src={product.image || "/placeholder.png"}
+                        alt={product.name || "Product"}
+                      />
 
-                    <div>
-                      <h4>{product.name || "Product"}</h4>
+                      <div>
+                        <h4>{product.name || "Product"}</h4>
 
-                      <p>Quantity: {product.quantity || 1}</p>
+                        <p>Quantity: {product.quantity || 1}</p>
 
-                      {product.selectedSize && (
-                        <p>Size: {product.selectedSize}</p>
-                      )}
+                        {product.selectedSize && (
+                          <p>Size: {product.selectedSize}</p>
+                        )}
 
-                      {product.selectedColor && (
-                        <p>Colour: {product.selectedColor}</p>
-                      )}
+                        {product.selectedColor && (
+                          <p>Colour: {product.selectedColor}</p>
+                        )}
+                      </div>
+
+                      <strong>
+                        Rs.{" "}
+                        {(
+                          (Number(product.price) || 0) *
+                          (Number(product.quantity) || 1)
+                        ).toLocaleString("en-PK")}
+                      </strong>
                     </div>
-
-                    <strong>
-                      Rs.{" "}
-                      {(
-                        (Number(product.price) || 0) *
-                        (Number(product.quantity) || 1)
-                      ).toLocaleString("en-PK")}
-                    </strong>
-                  </div>
-                ))}
+                  ),
+                )}
               </div>
 
               <div className="order-total">
@@ -271,7 +270,9 @@ function MyOrders() {
               </div>
 
               <Link
-                to={`/track-order/${encodeURIComponent(order.orderId)}`}
+                to={`/track-order/${encodeURIComponent(
+                  order.orderId || order.orderNumber || order._id,
+                )}`}
                 className="track-order-btn"
               >
                 Track Order

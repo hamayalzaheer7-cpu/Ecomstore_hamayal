@@ -1,6 +1,3 @@
-import { signOut } from "firebase/auth";
-import { auth } from "../Config/firebase";
-
 export const getCustomer = () => {
   try {
     return JSON.parse(localStorage.getItem("elan-customer-login") || "null");
@@ -11,10 +8,12 @@ export const getCustomer = () => {
 
 export const clearCustomer = () => {
   localStorage.removeItem("elan-customer-login");
+  localStorage.removeItem("elan-customer-token");
+
   window.dispatchEvent(new Event("customer-login-updated"));
 };
 
+// Customer Logout
 export async function logout() {
-  await signOut(auth);
   clearCustomer();
 }

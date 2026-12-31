@@ -16,9 +16,6 @@ import {
 } from "lucide-react";
 
 import { useCart } from "./CartContext";
-import { doc, onSnapshot } from "firebase/firestore";
-import { signOut } from "firebase/auth";
-import { db, auth } from "../Config/firebase";
 
 function Navbar() {
   const { cart, wishlist } = useCart();
@@ -40,24 +37,41 @@ function Navbar() {
 
   const brandName = settings.storeName?.trim() || "ÉLAN STUDIO";
 
+  // Load store settings from MongoDB API
   useEffect(() => {
-    const settingsRef = doc(db, "settings", "storeSettings");
+    const fetchStoreSettings = async () => {
+      try {
+        const response = await fetch("http://localhost:5000/api/settings");
 
-    const unsubscribe = onSnapshot(
-      settingsRef,
-      (snapshot) => {
-        if (snapshot.exists()) {
-          setSettings(snapshot.data());
+        if (!response.ok) {
+          throw new Error("Unable to fetch store settings.");
         }
-      },
-      (error) => {
-        console.error("Navbar settings error:", error);
-      },
-    );
 
-    return () => unsubscribe();
+        const result = await response.json();
+
+        const allSettings = Array.isArray(result)
+          ? result
+          : result.settings || [result];
+
+        const storeSettings = allSettings.find(
+          (item) =>
+            item.id === "storeSettings" ||
+            item.key === "storeSettings" ||
+            item._id === "storeSettings",
+        );
+
+        if (storeSettings) {
+          setSettings(storeSettings);
+        }
+      } catch (error) {
+        console.error("Navbar settings error:", error);
+      }
+    };
+
+    fetchStoreSettings();
   }, []);
 
+  // Update customer information after login/logout
   useEffect(() => {
     const updateCustomer = () => {
       setCustomer(
@@ -74,6 +88,7 @@ function Navbar() {
     };
   }, []);
 
+  // Update browser tab title
   useEffect(() => {
     document.title = brandName;
   }, [brandName]);
@@ -87,6 +102,7 @@ function Navbar() {
     setAccountOpen(false);
   };
 
+  // Search products
   const handleSearch = (e) => {
     e.preventDefault();
 
@@ -99,22 +115,18 @@ function Navbar() {
     }
   };
 
-  const handleLogout = async () => {
-    try {
-      await signOut(auth);
+  // Logout using MongoDB JWT authentication
+  const handleLogout = () => {
+    localStorage.removeItem("elan-customer-login");
+    localStorage.removeItem("elan-customer-token");
 
-      localStorage.removeItem("elan-customer-login");
+    setCustomer(null);
+    setAccountOpen(false);
+    setMenuOpen(false);
 
-      setCustomer(null);
-      setAccountOpen(false);
-      setMenuOpen(false);
+    window.dispatchEvent(new Event("customer-login-updated"));
 
-      window.dispatchEvent(new Event("customer-login-updated"));
-
-      navigate("/");
-    } catch (error) {
-      console.error("Navbar logout error:", error);
-    }
+    navigate("/");
   };
 
   return (

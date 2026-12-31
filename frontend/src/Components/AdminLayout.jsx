@@ -19,9 +19,6 @@ import {
   ChevronRight,
 } from "lucide-react";
 
-import { doc, onSnapshot } from "firebase/firestore";
-import { db } from "../Config/firebase";
-
 import "./AdminLayout.css";
 
 function AdminLayout() {
@@ -30,25 +27,38 @@ function AdminLayout() {
 
   const navigate = useNavigate();
 
-  // Load dynamic store name from Firebase
+  // Load dynamic store name from MongoDB API
   useEffect(() => {
-    const settingsRef = doc(db, "settings", "storeSettings");
+    const fetchStoreSettings = async () => {
+      try {
+        const response = await fetch("http://localhost:5000/api/settings");
 
-    const unsubscribe = onSnapshot(
-      settingsRef,
-      (snapshot) => {
-        if (snapshot.exists()) {
-          const data = snapshot.data();
-
-          setStoreName(data.storeName?.trim() || "ÉLAN STUDIO");
+        if (!response.ok) {
+          throw new Error("Unable to fetch store settings.");
         }
-      },
-      (error) => {
-        console.error("Admin layout settings error:", error);
-      },
-    );
 
-    return () => unsubscribe();
+        const result = await response.json();
+
+        const settings = Array.isArray(result)
+          ? result
+          : result.settings || [result];
+
+        const storeSettings = settings.find(
+          (item) =>
+            item.id === "storeSettings" ||
+            item.key === "storeSettings" ||
+            item._id === "storeSettings",
+        );
+
+        if (storeSettings?.storeName?.trim()) {
+          setStoreName(storeSettings.storeName.trim());
+        }
+      } catch (error) {
+        console.error("Admin layout settings error:", error);
+      }
+    };
+
+    fetchStoreSettings();
   }, []);
 
   const brandName = storeName.trim() || "ÉLAN STUDIO";
@@ -104,6 +114,8 @@ function AdminLayout() {
 
   const handleLogout = () => {
     localStorage.removeItem("elan-admin-login");
+    localStorage.removeItem("elan-admin-token");
+
     navigate("/", { replace: true });
   };
 

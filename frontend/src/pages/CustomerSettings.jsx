@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+
 import {
   LockKeyhole,
   LogOut,
@@ -10,21 +11,14 @@ import {
   CheckCircle2,
 } from "lucide-react";
 
-import {
-  EmailAuthProvider,
-  reauthenticateWithCredential,
-  updatePassword,
-  signOut,
-} from "firebase/auth";
-
-import { auth } from "../Config/firebase";
-
 function CustomerSettings() {
   const navigate = useNavigate();
 
   const customer = JSON.parse(
     localStorage.getItem("elan-customer-login") || "null",
   );
+
+  const token = localStorage.getItem("elan-customer-token");
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -41,15 +35,8 @@ function CustomerSettings() {
     setMessage("");
     setError("");
 
-    const user = auth.currentUser;
-
-    if (!customer || !user) {
+    if (!customer || !token) {
       setError("Please login again to change your password.");
-      return;
-    }
-
-    if (customer.id !== user.uid) {
-      setError("Your account session is invalid. Please login again.");
       return;
     }
 
@@ -76,16 +63,26 @@ function CustomerSettings() {
     try {
       setLoading(true);
 
-      // Verify current password with Firebase Authentication
-      const credential = EmailAuthProvider.credential(
-        user.email,
-        currentPassword,
+      const response = await fetch(
+        "http://localhost:5000/api/auth/change-password",
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            currentPassword,
+            newPassword,
+          }),
+        },
       );
 
-      await reauthenticateWithCredential(user, credential);
+      const data = await response.json();
 
-      // Update password in Firebase Authentication
-      await updatePassword(user, newPassword);
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to update password.");
+      }
 
       setCurrentPassword("");
       setNewPassword("");
@@ -95,22 +92,7 @@ function CustomerSettings() {
     } catch (err) {
       console.error("Password update error:", err);
 
-      if (
-        err.code === "auth/invalid-credential" ||
-        err.code === "auth/wrong-password"
-      ) {
-        setError("Your current password is incorrect.");
-      } else if (err.code === "auth/weak-password") {
-        setError("Please choose a stronger password.");
-      } else if (err.code === "auth/too-many-requests") {
-        setError("Too many attempts. Please try again later.");
-      } else if (err.code === "auth/requires-recent-login") {
-        setError("Please login again and retry changing your password.");
-      } else if (err.code === "auth/network-request-failed") {
-        setError("Network error. Please check your internet connection.");
-      } else {
-        setError(err.message || "Unable to update password. Please try again.");
-      }
+      setError(err.message || "Unable to update password. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -120,9 +102,8 @@ function CustomerSettings() {
     try {
       setLogoutLoading(true);
 
-      await signOut(auth);
-
       localStorage.removeItem("elan-customer-login");
+      localStorage.removeItem("elan-customer-token");
 
       window.dispatchEvent(new Event("customer-login-updated"));
 

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+
 import {
   Search,
   Star,
@@ -11,20 +12,8 @@ import {
   Ban,
 } from "lucide-react";
 
-import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  onSnapshot,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  writeBatch,
-  serverTimestamp,
-} from "firebase/firestore";
-
-import { db } from "../Config/firebase";
+const REVIEWS_API = "http://localhost:5000/api/reviews";
+const PRODUCTS_API = "http://localhost:5000/api/products";
 
 function AdminReviews() {
   const [reviews, setReviews] = useState([]);
@@ -40,168 +29,115 @@ function AdminReviews() {
   const [editingReviewId, setEditingReviewId] = useState(null);
   const [editForm, setEditForm] = useState({});
 
-  // Load reviews and products
+  // LOAD REVIEWS AND PRODUCTS FROM MONGODB
   useEffect(() => {
-    let active = true;
-
-    let unsubscribeReviews;
-    let unsubscribeProducts;
-
     const loadData = async () => {
       try {
-        const reviewsRef = collection(db, "reviews");
-        const migrationRef = doc(db, "appMetadata", "reviewsMigration");
-
-        const [reviewsSnapshot, migrationSnapshot] = await Promise.all([
-          getDocs(reviewsRef),
-          getDoc(migrationRef),
+        const [reviewsResponse, productsResponse] = await Promise.all([
+          fetch(REVIEWS_API),
+          fetch(PRODUCTS_API),
         ]);
 
-        // One-time migration from old LocalStorage reviews
-        if (!migrationSnapshot.exists()) {
-          if (reviewsSnapshot.empty) {
-            let oldReviews = [];
-
-            try {
-              oldReviews = JSON.parse(
-                localStorage.getItem("elan-reviews") || "[]",
-              );
-            } catch {
-              oldReviews = [];
-            }
-
-            if (Array.isArray(oldReviews) && oldReviews.length > 0) {
-              const batch = writeBatch(db);
-
-              oldReviews.forEach((review, index) => {
-                const reviewId = String(review.id ?? `${Date.now()}_${index}`);
-
-                batch.set(doc(db, "reviews", reviewId), {
-                  ...review,
-                  status: "approved",
-                });
-              });
-
-              await batch.commit();
-            }
-          }
-
-          await setDoc(migrationRef, {
-            completed: true,
-            completedAt: serverTimestamp(),
-          });
+        if (!reviewsResponse.ok || !productsResponse.ok) {
+          throw new Error("Unable to load reviews or products.");
         }
 
-        // Existing Firestore reviews without status stay approved
-        const oldReviews = reviewsSnapshot.docs.filter(
-          (item) => !item.data().status,
+        const reviewsData = await reviewsResponse.json();
+        const productsData = await productsResponse.json();
+
+        // Old reviews without status remain approved
+        const loadedReviews = reviewsData.map((review) => ({
+          ...review,
+          reviewId: review._id,
+          status: review.status || "approved",
+        }));
+
+        setReviews(loadedReviews);
+
+        setProducts(
+          productsData.map((product) => ({
+            ...product,
+            id: product.id ?? product._id,
+          })),
         );
 
-        // Update old reviews in batches
-        for (let i = 0; i < oldReviews.length; i += 450) {
-          const batch = writeBatch(db);
-
-          oldReviews.slice(i, i + 450).forEach((item) => {
-            batch.update(item.ref, {
-              status: "approved",
-            });
-          });
-
-          await batch.commit();
-        }
-
-        if (!active) return;
-
-        // Real-time reviews listener
-        unsubscribeReviews = onSnapshot(
-          reviewsRef,
-          (snapshot) => {
-            const loadedReviews = snapshot.docs.map((item) => ({
-              ...item.data(),
-              firestoreId: item.id,
-            }));
-
-            setReviews(loadedReviews.reverse());
-            setLoading(false);
-            setError("");
-          },
-          (firebaseError) => {
-            console.log("Reviews Listener Error:", firebaseError);
-            setError("Unable to load customer reviews.");
-            setLoading(false);
-          },
-        );
-
-        // Real-time products listener
-        unsubscribeProducts = onSnapshot(
-          collection(db, "products"),
-          (snapshot) => {
-            const loadedProducts = snapshot.docs.map((item) => ({
-              ...item.data(),
-              id: item.data().id ?? item.id,
-            }));
-
-            setProducts(loadedProducts);
-          },
-          (firebaseError) => {
-            console.log("Products Listener Error:", firebaseError);
-          },
-        );
-      } catch (firebaseError) {
-        console.log("Load Reviews Error:", firebaseError);
-
-        if (active) {
-          setError(
-            firebaseError.code === "permission-denied"
-              ? "Firebase permission denied. Check Firestore Rules."
-              : "Unable to connect to Firebase.",
-          );
-
-          setLoading(false);
-        }
+        setError("");
+      } catch (apiError) {
+        console.error("Load Reviews Error:", apiError);
+        setError("Unable to connect to MongoDB.");
+      } finally {
+        setLoading(false);
       }
     };
 
     loadData();
-
-    return () => {
-      active = false;
-
-      if (unsubscribeReviews) unsubscribeReviews();
-      if (unsubscribeProducts) unsubscribeProducts();
-    };
   }, []);
 
-  // Approve review
+  // UPDATE REVIEW IN MONGODB
+  const updateReview = async (reviewId, updatedData) => {
+    const response = await fetch(`${REVIEWS_API}/${reviewId}`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(updatedData),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || "Unable to update review.");
+    }
+
+    return data;
+  };
+
+  // APPROVE REVIEW
   const approveReview = async (reviewId) => {
     try {
-      await updateDoc(doc(db, "reviews", reviewId), {
+      await updateReview(reviewId, {
         status: "approved",
-        approvedAt: serverTimestamp(),
+        approvedAt: new Date().toISOString(),
       });
 
+      setReviews((previousReviews) =>
+        previousReviews.map((review) =>
+          review.reviewId === reviewId
+            ? { ...review, status: "approved" }
+            : review,
+        ),
+      );
+
       alert("Review approved successfully!");
-    } catch (firebaseError) {
-      console.log("Approve Review Error:", firebaseError);
+    } catch (apiError) {
+      console.error("Approve Review Error:", apiError);
       alert("Unable to approve review. Please try again.");
     }
   };
 
-  // Reject review
+  // REJECT REVIEW
   const rejectReview = async (reviewId) => {
     try {
-      await updateDoc(doc(db, "reviews", reviewId), {
+      await updateReview(reviewId, {
         status: "rejected",
       });
 
+      setReviews((previousReviews) =>
+        previousReviews.map((review) =>
+          review.reviewId === reviewId
+            ? { ...review, status: "rejected" }
+            : review,
+        ),
+      );
+
       alert("Review rejected successfully!");
-    } catch (firebaseError) {
-      console.log("Reject Review Error:", firebaseError);
+    } catch (apiError) {
+      console.error("Reject Review Error:", apiError);
       alert("Unable to reject review. Please try again.");
     }
   };
 
-  // Save edited review
+  // SAVE EDITED REVIEW
   const saveEdit = async (e) => {
     e.preventDefault();
 
@@ -211,24 +147,34 @@ function AdminReviews() {
     }
 
     try {
-      await updateDoc(doc(db, "reviews", editingReviewId), {
+      const updatedData = {
         customerName: editForm.customerName.trim(),
         rating: Number(editForm.rating),
         reviewText: editForm.reviewText.trim(),
         city: editForm.city || "",
-      });
+      };
+
+      await updateReview(editingReviewId, updatedData);
+
+      setReviews((previousReviews) =>
+        previousReviews.map((review) =>
+          review.reviewId === editingReviewId
+            ? { ...review, ...updatedData }
+            : review,
+        ),
+      );
 
       setEditingReviewId(null);
       setEditForm({});
 
       alert("Review updated successfully!");
-    } catch (firebaseError) {
-      console.log("Update Review Error:", firebaseError);
+    } catch (apiError) {
+      console.error("Update Review Error:", apiError);
       alert("Unable to update review. Please try again.");
     }
   };
 
-  // Delete review
+  // DELETE REVIEW
   const deleteReview = async (reviewId) => {
     const confirmDelete = window.confirm(
       "Are you sure you want to delete this review?",
@@ -237,7 +183,19 @@ function AdminReviews() {
     if (!confirmDelete) return;
 
     try {
-      await deleteDoc(doc(db, "reviews", reviewId));
+      const response = await fetch(`${REVIEWS_API}/${reviewId}`, {
+        method: "DELETE",
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to delete review.");
+      }
+
+      setReviews((previousReviews) =>
+        previousReviews.filter((review) => review.reviewId !== reviewId),
+      );
 
       if (editingReviewId === reviewId) {
         setEditingReviewId(null);
@@ -245,15 +203,15 @@ function AdminReviews() {
       }
 
       alert("Review deleted successfully!");
-    } catch (firebaseError) {
-      console.log("Delete Review Error:", firebaseError);
+    } catch (apiError) {
+      console.error("Delete Review Error:", apiError);
       alert("Unable to delete review. Please try again.");
     }
   };
 
-  // Open edit form
+  // OPEN EDIT FORM
   const startEdit = (review) => {
-    setEditingReviewId(review.firestoreId);
+    setEditingReviewId(review.reviewId);
 
     setEditForm({
       customerName: review.customerName || "",
@@ -263,19 +221,29 @@ function AdminReviews() {
     });
   };
 
-  // Show or hide review on homepage
+  // SHOW OR HIDE REVIEW ON HOMEPAGE
   const toggleHomepage = async (review) => {
+    const updatedValue = review.showOnHome === false;
+
     try {
-      await updateDoc(doc(db, "reviews", review.firestoreId), {
-        showOnHome: review.showOnHome === false,
+      await updateReview(review.reviewId, {
+        showOnHome: updatedValue,
       });
-    } catch (firebaseError) {
-      console.log("Homepage Toggle Error:", firebaseError);
+
+      setReviews((previousReviews) =>
+        previousReviews.map((item) =>
+          item.reviewId === review.reviewId
+            ? { ...item, showOnHome: updatedValue }
+            : item,
+        ),
+      );
+    } catch (apiError) {
+      console.error("Homepage Toggle Error:", apiError);
       alert("Unable to update homepage review setting.");
     }
   };
 
-  // Get product name
+  // GET PRODUCT NAME
   const getProductName = (productId) => {
     const product = products.find(
       (item) => String(item.id) === String(productId),
@@ -284,7 +252,7 @@ function AdminReviews() {
     return product?.name || `Product #${productId}`;
   };
 
-  // Search, rating and status filters
+  // SEARCH, RATING AND STATUS FILTERS
   const filteredReviews = reviews.filter((review) => {
     const matchesSearch =
       (review.customerName || "")
@@ -295,6 +263,7 @@ function AdminReviews() {
     const matchesRating = filter === "All" || String(review.rating) === filter;
 
     const currentStatus = review.status || "approved";
+
     const matchesStatus =
       statusFilter === "All" || currentStatus === statusFilter;
 
@@ -334,8 +303,8 @@ function AdminReviews() {
       {/* REVIEW STATUS COUNTS */}
       <div className="admin-review-status-counts">
         <div>
-        <strong>{pendingCount}</strong>
-        <span>Pending</span>
+          <strong>{pendingCount}</strong>
+          <span>Pending</span>
         </div>
 
         <div>
@@ -479,7 +448,7 @@ function AdminReviews() {
               const currentStatus = review.status || "approved";
 
               return (
-                <div className="admin-review-card" key={review.firestoreId}>
+                <div className="admin-review-card" key={review.reviewId}>
                   <div className="admin-review-top">
                     <div>
                       <h3>{review.customerName || "Customer"}</h3>
@@ -488,6 +457,7 @@ function AdminReviews() {
 
                     <div className="admin-review-actions">
                       <button
+                        type="button"
                         onClick={() => startEdit(review)}
                         title="Edit Review"
                       >
@@ -495,8 +465,9 @@ function AdminReviews() {
                       </button>
 
                       <button
+                        type="button"
                         className="admin-review-delete"
-                        onClick={() => deleteReview(review.firestoreId)}
+                        onClick={() => deleteReview(review.reviewId)}
                         title="Delete Review"
                       >
                         <Trash2 size={17} />
@@ -533,7 +504,7 @@ function AdminReviews() {
                   {currentStatus !== "approved" && (
                     <button
                       type="button"
-                      onClick={() => approveReview(review.firestoreId)}
+                      onClick={() => approveReview(review.reviewId)}
                     >
                       <Check size={16} />
                       Approve
@@ -543,7 +514,7 @@ function AdminReviews() {
                   {currentStatus !== "rejected" && (
                     <button
                       type="button"
-                      onClick={() => rejectReview(review.firestoreId)}
+                      onClick={() => rejectReview(review.reviewId)}
                     >
                       <Ban size={16} />
                       Reject

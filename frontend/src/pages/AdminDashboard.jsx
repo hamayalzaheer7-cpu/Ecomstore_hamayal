@@ -17,8 +17,6 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { collection, onSnapshot } from "firebase/firestore";
-import { db } from "../Config/firebase";
 
 import {
   ResponsiveContainer,
@@ -34,6 +32,10 @@ import {
   BarChart,
   Bar,
 } from "recharts";
+
+import "./AdminDashboard.css";
+
+const API_URL = "http://localhost:5000/api";
 
 const COLORS = [
   "#3d5a4c",
@@ -150,8 +152,9 @@ const createTrendData = (orders, range) => {
       if (
         date.getMonth() !== now.getMonth() ||
         date.getFullYear() !== now.getFullYear()
-      )
+      ) {
         return;
+      }
 
       key = `day-${date.getDate()}`;
     } else {
@@ -163,6 +166,7 @@ const createTrendData = (orders, range) => {
 
     if (bucket) {
       bucket.orders += 1;
+
       if (!isCancelled(order)) {
         bucket.revenue += getOrderTotal(order);
       }
@@ -179,76 +183,62 @@ function AdminDashboard() {
   const [range, setRange] = useState("week");
   const [fetchError, setFetchError] = useState("");
 
+  // LOAD PRODUCTS AND ORDERS FROM MONGODB
   useEffect(() => {
-    let productsLoaded = false;
-    let ordersLoaded = false;
+    const fetchDashboardData = async () => {
+      try {
+        setLoading(true);
+        setFetchError("");
 
-    const checkLoading = () => {
-      if (productsLoaded && ordersLoaded) setLoading(false);
+        const [productsResponse, ordersResponse] = await Promise.all([
+          fetch(`${API_URL}/products`),
+          fetch(`${API_URL}/orders`),
+        ]);
+
+        if (!productsResponse.ok || !ordersResponse.ok) {
+          throw new Error("Unable to load dashboard data from MongoDB.");
+        }
+
+        const [productsData, ordersData] = await Promise.all([
+          productsResponse.json(),
+          ordersResponse.json(),
+        ]);
+
+        setProducts(Array.isArray(productsData) ? productsData : []);
+        setOrders(Array.isArray(ordersData) ? ordersData : []);
+      } catch (error) {
+        console.error("Dashboard fetch error:", error);
+        setFetchError("Unable to load some dashboard data.");
+      } finally {
+        setLoading(false);
+      }
     };
 
-    const unsubscribeProducts = onSnapshot(
-      collection(db, "products"),
-      (snapshot) => {
-        setProducts(
-          snapshot.docs.map((document) => ({
-            id: document.id,
-            ...document.data(),
-          })),
-        );
-        productsLoaded = true;
-        checkLoading();
-      },
-      (error) => {
-        console.error("Products fetch error:", error);
-        setFetchError("Unable to load some dashboard data.");
-        productsLoaded = true;
-        checkLoading();
-      },
-    );
-
-    const unsubscribeOrders = onSnapshot(
-      collection(db, "orders"),
-      (snapshot) => {
-        setOrders(
-          snapshot.docs.map((document) => ({
-            id: document.id,
-            ...document.data(),
-          })),
-        );
-        ordersLoaded = true;
-        checkLoading();
-      },
-      (error) => {
-        console.error("Orders fetch error:", error);
-        setFetchError("Unable to load some dashboard data.");
-        ordersLoaded = true;
-        checkLoading();
-      },
-    );
-
-    return () => {
-      unsubscribeProducts();
-      unsubscribeOrders();
-    };
+    fetchDashboardData();
   }, []);
 
+  // STORE STATISTICS
   const stats = useMemo(() => {
     const validOrders = orders.filter((order) => !isCancelled(order));
 
     return {
       totalOrders: orders.length,
+
       pending: orders.filter(
         (order) =>
           String(order.status || "Pending").toLowerCase() === "pending",
       ).length,
+
       delivered: orders.filter(
         (order) => String(order.status || "").toLowerCase() === "delivered",
       ).length,
+
       shipped: orders.filter(
         (order) => String(order.status || "").toLowerCase() === "shipped",
       ).length,
+
       cancelled: orders.filter(isCancelled).length,
+
       revenue: validOrders.reduce(
         (total, order) => total + getOrderTotal(order),
         0,
@@ -256,6 +246,7 @@ function AdminDashboard() {
     };
   }, [orders]);
 
+  // PERIOD REPORT
   const report = useMemo(() => {
     const start = getRangeStart(range);
     const end = new Date();
@@ -281,7 +272,11 @@ function AdminDashboard() {
         const price = getProductPrice(product);
 
         if (!productSales[name]) {
-          productSales[name] = { name, quantity: 0, revenue: 0 };
+          productSales[name] = {
+            name,
+            quantity: 0,
+            revenue: 0,
+          };
         }
 
         productSales[name].quantity += quantity;
@@ -300,11 +295,13 @@ function AdminDashboard() {
     };
   }, [orders, range]);
 
+  // SALES TREND
   const trendData = useMemo(
     () => createTrendData(orders, range),
     [orders, range],
   );
 
+  // ORDER STATUS DISTRIBUTION
   const statusData = useMemo(() => {
     const statuses = [
       { name: "Pending", value: 0 },
@@ -317,17 +314,22 @@ function AdminDashboard() {
 
     orders.forEach((order) => {
       const status = String(order.status || "Pending").toLowerCase();
+
       const matched = statuses.find(
         (item) => item.name.toLowerCase() === status,
       );
 
-      if (matched) matched.value += 1;
-      else statuses.find((item) => item.name === "Other").value += 1;
+      if (matched) {
+        matched.value += 1;
+      } else {
+        statuses.find((item) => item.name === "Other").value += 1;
+      }
     });
 
     return statuses.filter((item) => item.value > 0);
   }, [orders]);
 
+  // RECENT ORDERS
   const recentOrders = useMemo(
     () =>
       [...orders]
@@ -426,21 +428,27 @@ function AdminDashboard() {
       <section className="admin-welcome">
         <div className="admin-welcome-copy">
           <span className="admin-eyebrow">ÉLAN STUDIO / ADMINISTRATION</span>
+
           <h1>Store Overview</h1>
+
           <p>Welcome back. Here’s what’s happening with your store today.</p>
+
           <div className="admin-welcome-meta">
             <span>
               <span className="admin-live-dot" /> Live store data
             </span>
+
             <span>
               <RefreshCw size={13} /> Automatically updated
             </span>
           </div>
         </div>
+
         <div className="admin-welcome-art">
           <div className="admin-welcome-art-circle">
             <LayoutDashboard size={42} strokeWidth={1.4} />
           </div>
+
           <span>
             STORE
             <br />
@@ -451,12 +459,14 @@ function AdminDashboard() {
 
       {fetchError && <div className="admin-dashboard-error">{fetchError}</div>}
 
+      {/* STORE STATISTICS */}
       <section className="admin-dashboard-section">
         <div className="admin-section-heading">
           <div>
             <span className="admin-eyebrow">AT A GLANCE</span>
             <h2>Store Statistics</h2>
           </div>
+
           <span className="admin-data-label">
             <span className="admin-live-dot" /> Live overview
           </span>
@@ -470,10 +480,12 @@ function AdminDashboard() {
             >
               <div className="admin-stat-top">
                 <div className="admin-stat-icon">{card.icon}</div>
+
                 <span className="admin-stat-decoration">
                   <ArrowUpRight size={17} />
                 </span>
               </div>
+
               <p>{card.title}</p>
               <h2>{loading ? "..." : card.value}</h2>
               <span className="admin-stat-note">{card.note}</span>
@@ -482,12 +494,14 @@ function AdminDashboard() {
         </div>
       </section>
 
+      {/* ORDER STATUS OVERVIEW */}
       <section className="admin-dashboard-section">
         <div className="admin-section-heading">
           <div>
             <span className="admin-eyebrow">ORDER MANAGEMENT</span>
             <h2>Order Status Overview</h2>
           </div>
+
           <Link to="/admin/orders" className="admin-text-link">
             Manage orders <ArrowUpRight size={16} />
           </Link>
@@ -498,6 +512,7 @@ function AdminDashboard() {
             <div className="admin-order-summary-icon">
               <CheckCircle size={21} />
             </div>
+
             <div>
               <span>Delivered Orders</span>
               <strong>{loading ? "..." : stats.delivered}</strong>
@@ -508,6 +523,7 @@ function AdminDashboard() {
             <div className="admin-order-summary-icon">
               <Truck size={21} />
             </div>
+
             <div>
               <span>Shipped Orders</span>
               <strong>{loading ? "..." : stats.shipped}</strong>
@@ -518,6 +534,7 @@ function AdminDashboard() {
             <div className="admin-order-summary-icon">
               <XCircle size={21} />
             </div>
+
             <div>
               <span>Cancelled Orders</span>
               <strong>{loading ? "..." : stats.cancelled}</strong>
@@ -526,6 +543,7 @@ function AdminDashboard() {
         </div>
       </section>
 
+      {/* SALES ANALYTICS */}
       <section className="admin-dashboard-section admin-analytics-section">
         <div className="admin-section-heading admin-analytics-heading">
           <div>
@@ -557,6 +575,7 @@ function AdminDashboard() {
             <div className="admin-report-icon">
               <CalendarDays size={21} />
             </div>
+
             <div>
               <span>{rangeLabel} Orders</span>
               <strong>{loading ? "..." : report.orderCount}</strong>
@@ -568,6 +587,7 @@ function AdminDashboard() {
             <div className="admin-report-icon">
               <TrendingUp size={21} />
             </div>
+
             <div>
               <span>{rangeLabel} Revenue</span>
               <strong>{loading ? "..." : formatMoney(report.revenue)}</strong>
@@ -576,12 +596,14 @@ function AdminDashboard() {
           </article>
         </div>
 
+        {/* REVENUE CHART */}
         <article className="admin-chart-card admin-revenue-chart">
           <div className="admin-chart-heading">
             <div>
               <h3>Sales Revenue Trend</h3>
               <p>Revenue performance · {rangeLabel}</p>
             </div>
+
             <div className="admin-chart-icon">
               <TrendingUp size={21} />
             </div>
@@ -609,6 +631,7 @@ function AdminDashboard() {
                         stopColor="#6f8f6a"
                         stopOpacity={0.35}
                       />
+
                       <stop
                         offset="95%"
                         stopColor="#6f8f6a"
@@ -616,11 +639,13 @@ function AdminDashboard() {
                       />
                     </linearGradient>
                   </defs>
+
                   <CartesianGrid
                     strokeDasharray="4 5"
                     vertical={false}
                     stroke="#edf0eb"
                   />
+
                   <XAxis
                     dataKey="label"
                     axisLine={false}
@@ -628,6 +653,7 @@ function AdminDashboard() {
                     tick={{ fill: "#89918a", fontSize: 11 }}
                     dy={10}
                   />
+
                   <YAxis
                     axisLine={false}
                     tickLine={false}
@@ -637,10 +663,12 @@ function AdminDashboard() {
                     }
                     width={45}
                   />
+
                   <Tooltip
                     contentStyle={tooltipStyle}
                     formatter={(value) => [formatMoney(value), "Revenue"]}
                   />
+
                   <Area
                     type="monotone"
                     dataKey="revenue"
@@ -656,12 +684,14 @@ function AdminDashboard() {
         </article>
 
         <div className="admin-chart-grid">
+          {/* ORDER STATUS CHART */}
           <article className="admin-chart-card">
             <div className="admin-chart-heading">
               <div>
                 <h3>Order Status Distribution</h3>
                 <p>Overview of all customer orders</p>
               </div>
+
               <div className="admin-chart-icon">
                 <ShoppingBag size={20} />
               </div>
@@ -698,12 +728,14 @@ function AdminDashboard() {
                           />
                         ))}
                       </Pie>
+
                       <Tooltip
                         contentStyle={tooltipStyle}
                         formatter={(value, name) => [value, name]}
                       />
                     </PieChart>
                   </ResponsiveContainer>
+
                   <div className="admin-donut-center">
                     <strong>{orders.length}</strong>
                     <span>Total Orders</span>
@@ -714,7 +746,9 @@ function AdminDashboard() {
                   {statusData.map((item, index) => (
                     <span key={item.name}>
                       <i
-                        style={{ background: COLORS[index % COLORS.length] }}
+                        style={{
+                          background: COLORS[index % COLORS.length],
+                        }}
                       />
                       {item.name} ({item.value})
                     </span>
@@ -724,12 +758,14 @@ function AdminDashboard() {
             )}
           </article>
 
+          {/* ORDERS ACTIVITY CHART */}
           <article className="admin-chart-card">
             <div className="admin-chart-heading">
               <div>
                 <h3>Orders Activity</h3>
                 <p>Number of orders · {rangeLabel}</p>
               </div>
+
               <div className="admin-chart-icon">
                 <Activity size={20} />
               </div>
@@ -749,6 +785,7 @@ function AdminDashboard() {
                       vertical={false}
                       stroke="#edf0eb"
                     />
+
                     <XAxis
                       dataKey="label"
                       axisLine={false}
@@ -756,16 +793,19 @@ function AdminDashboard() {
                       tick={{ fill: "#89918a", fontSize: 10 }}
                       interval={range === "month" ? 4 : 0}
                     />
+
                     <YAxis
                       allowDecimals={false}
                       axisLine={false}
                       tickLine={false}
                       tick={{ fill: "#89918a", fontSize: 11 }}
                     />
+
                     <Tooltip
                       contentStyle={tooltipStyle}
                       formatter={(value) => [value, "Orders"]}
                     />
+
                     <Bar
                       dataKey="orders"
                       fill="#8da58a"
@@ -779,12 +819,14 @@ function AdminDashboard() {
           </article>
         </div>
 
+        {/* TOP SELLING PRODUCTS */}
         <article className="admin-chart-card admin-top-products">
           <div className="admin-chart-heading">
             <div>
               <h3>Top Selling Products</h3>
               <p>Best-performing products · {rangeLabel}</p>
             </div>
+
             <div className="admin-chart-icon">
               <BarChart3 size={21} />
             </div>
@@ -811,6 +853,7 @@ function AdminDashboard() {
                     horizontal={false}
                     stroke="#edf0eb"
                   />
+
                   <XAxis
                     type="number"
                     allowDecimals={false}
@@ -818,6 +861,7 @@ function AdminDashboard() {
                     tickLine={false}
                     tick={{ fill: "#89918a", fontSize: 11 }}
                   />
+
                   <YAxis
                     type="category"
                     dataKey="name"
@@ -826,14 +870,18 @@ function AdminDashboard() {
                     tickLine={false}
                     tick={{ fill: "#52685a", fontSize: 11 }}
                   />
+
                   <Tooltip
                     contentStyle={tooltipStyle}
                     formatter={(value, name, props) => {
-                      if (name === "quantity")
+                      if (name === "quantity") {
                         return [`${value} units`, "Units Sold"];
+                      }
+
                       return [formatMoney(props.payload.revenue), "Revenue"];
                     }}
                   />
+
                   <Bar
                     dataKey="quantity"
                     fill="#6f8f6a"
@@ -852,12 +900,14 @@ function AdminDashboard() {
         </article>
       </section>
 
+      {/* PRODUCT SALES SUMMARY */}
       <section className="admin-chart-card admin-product-summary">
         <div className="admin-section-heading">
           <div>
             <span className="admin-eyebrow">PRODUCT PERFORMANCE</span>
             <h2>Product Sales Summary</h2>
           </div>
+
           <Activity color="#6f8f6a" size={25} />
         </div>
 
@@ -875,10 +925,13 @@ function AdminDashboard() {
                   <strong>
                     {index + 1}. {product.name}
                   </strong>
+
                   <span>{product.quantity} units sold</span>
                 </div>
+
                 <strong>{formatMoney(product.revenue)}</strong>
               </div>
+
               <div className="admin-product-progress">
                 <span
                   style={{
@@ -891,6 +944,7 @@ function AdminDashboard() {
         )}
       </section>
 
+      {/* QUICK ACTIONS */}
       <section className="admin-dashboard-section admin-quick-section">
         <div className="admin-section-heading">
           <div>
@@ -907,8 +961,10 @@ function AdminDashboard() {
               key={action.title}
             >
               <div className="admin-quick-icon">{action.icon}</div>
+
               <h3>{action.title}</h3>
               <p>{action.description}</p>
+
               <span>
                 {action.link} <ArrowUpRight size={15} />
               </span>
@@ -917,12 +973,14 @@ function AdminDashboard() {
         </div>
       </section>
 
+      {/* RECENT ORDERS */}
       <section className="admin-dashboard-section admin-recent-section">
         <div className="admin-section-heading">
           <div>
             <span className="admin-eyebrow">RECENT ACTIVITY</span>
             <h2>Recent Orders</h2>
           </div>
+
           <Link to="/admin/orders" className="admin-text-link">
             View all orders <ArrowUpRight size={16} />
           </Link>
@@ -952,16 +1010,22 @@ function AdminDashboard() {
                 const status = String(order.status || "Pending").toLowerCase();
 
                 return (
-                  <div className="admin-table-row" key={order.id || index}>
+                  <div
+                    className="admin-table-row"
+                    key={order._id || order.id || order.orderId || index}
+                  >
                     <span className="admin-order-id">
-                      #{order.orderId || order.id || "N/A"}
+                      #{order.orderId || order.id || order._id || "N/A"}
                     </span>
+
                     <span>
                       {order.customer?.name || order.customerName || "Customer"}
                     </span>
+
                     <span className="admin-order-total">
                       {formatMoney(getOrderTotal(order))}
                     </span>
+
                     <span>
                       <span
                         className={`admin-order-status status-${status.replace(/\s+/g, "-")}`}
@@ -987,4 +1051,3 @@ function AdminDashboard() {
 }
 
 export default AdminDashboard;
-import "./AdminDashboard.css";

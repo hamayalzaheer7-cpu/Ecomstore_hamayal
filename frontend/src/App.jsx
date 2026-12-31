@@ -1,11 +1,6 @@
 import { useEffect, useState } from "react";
 import { Routes, Route, useLocation, Navigate, Outlet } from "react-router-dom";
 
-// Firebase
-import { onAuthStateChanged } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
-import { auth, db } from "./Config/firebase";
-
 import Announcement from "./Components/Announcement";
 import Navbar from "./Components/Navbar";
 import Footer from "./Components/Footer";
@@ -47,18 +42,23 @@ import AdminDiscounts from "./pages/AdminDiscounts";
 import AdminReviews from "./pages/AdminReviews";
 import AdminSettings from "./pages/AdminSettings";
 
+// Backend API URL
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+
 // COMMON PROTECTED ROUTE
 function ProtectedRoute({ requiredRole }) {
   const [access, setAccess] = useState("checking");
 
   useEffect(() => {
     let active = true;
-    let latestCheck = 0;
 
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      const checkId = ++latestCheck;
+    const verifyAccess = async () => {
+      const tokenKey =
+        requiredRole === "admin" ? "elan-admin-token" : "elan-customer-token";
 
-      if (!user) {
+      const token = localStorage.getItem(tokenKey);
+
+      if (!token) {
         if (active) {
           setAccess("unauthenticated");
         }
@@ -66,28 +66,40 @@ function ProtectedRoute({ requiredRole }) {
       }
 
       try {
-        const userRef = doc(db, "users", user.uid);
-        const userSnap = await getDoc(userRef);
+        const response = await fetch(`${API_URL}/api/auth/me`, {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
 
-        const userData = userSnap.exists() ? userSnap.data() : null;
+        const data = await response.json();
 
-        const userRole = userData?.role;
+        if (!response.ok || data.user?.role !== requiredRole) {
+          localStorage.removeItem(tokenKey);
 
-        if (active && checkId === latestCheck) {
-          setAccess(userRole === requiredRole ? "allowed" : "denied");
+          if (active) {
+            setAccess("denied");
+          }
+          return;
+        }
+
+        if (active) {
+          setAccess("allowed");
         }
       } catch (error) {
-        console.log("Route Protection Error:", error);
+        console.error("Route Protection Error:", error);
 
-        if (active && checkId === latestCheck) {
+        if (active) {
           setAccess("error");
         }
       }
-    });
+    };
+
+    verifyAccess();
 
     return () => {
       active = false;
-      unsubscribe();
     };
   }, [requiredRole]);
 
@@ -171,21 +183,13 @@ function App() {
         <Route element={<ProtectedRoute requiredRole="admin" />}>
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<AdminDashboard />} />
-
             <Route path="products" element={<AdminProducts />} />
-
             <Route path="categories" element={<AdminCategories />} />
-
             <Route path="homepage" element={<AdminHomepageEditor />} />
-
             <Route path="orders" element={<AdminOrders />} />
-
             <Route path="customers" element={<AdminCustomers />} />
-
             <Route path="discounts" element={<AdminDiscounts />} />
-
             <Route path="reviews" element={<AdminReviews />} />
-
             <Route path="settings" element={<AdminSettings />} />
           </Route>
         </Route>

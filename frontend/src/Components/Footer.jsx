@@ -1,9 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 
-import { doc, onSnapshot } from "firebase/firestore";
-import { db } from "../Config/firebase";
-
 function Footer() {
   const [settings, setSettings] = useState({
     storeName: "ÉLAN STUDIO",
@@ -12,29 +9,41 @@ function Footer() {
     address: "",
   });
 
-  // Get latest store settings from Firebase
+  // Get latest store settings from MongoDB API
   useEffect(() => {
-    const settingsRef = doc(db, "settings", "storeSettings");
+    const fetchStoreSettings = async () => {
+      try {
+        const response = await fetch("http://localhost:5000/api/settings");
 
-    const unsubscribe = onSnapshot(
-      settingsRef,
-      (snapshot) => {
-        if (snapshot.exists()) {
-          setSettings({
-            storeName: "ÉLAN STUDIO",
-            email: "",
-            phone: "",
-            address: "",
-            ...snapshot.data(),
-          });
+        if (!response.ok) {
+          throw new Error("Unable to fetch store settings.");
         }
-      },
-      (error) => {
-        console.error("Footer settings error:", error);
-      },
-    );
 
-    return () => unsubscribe();
+        const result = await response.json();
+
+        const allSettings = Array.isArray(result)
+          ? result
+          : result.settings || [result];
+
+        const storeSettings = allSettings.find(
+          (item) =>
+            item.id === "storeSettings" ||
+            item.key === "storeSettings" ||
+            item._id === "storeSettings",
+        );
+
+        if (storeSettings) {
+          setSettings((previous) => ({
+            ...previous,
+            ...storeSettings,
+          }));
+        }
+      } catch (error) {
+        console.error("Footer settings error:", error);
+      }
+    };
+
+    fetchStoreSettings();
   }, []);
 
   const brandName = settings.storeName?.trim() || "ÉLAN STUDIO";

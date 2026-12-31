@@ -2,16 +2,6 @@ import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { useCart } from "../Components/CartContext";
 
-import {
-  doc,
-  collection,
-  onSnapshot,
-  addDoc,
-  serverTimestamp,
-} from "firebase/firestore";
-
-import { db } from "../Config/firebase";
-
 function ProductDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -36,27 +26,37 @@ function ProductDetails() {
   const [reviews, setReviews] = useState([]);
   const [reviewsLoading, setReviewsLoading] = useState(true);
 
-  // LOAD PRODUCT FROM FIREBASE
+  // LOAD PRODUCT FROM MONGODB
   useEffect(() => {
-    setLoading(true);
-    setProduct(null);
-    setError("");
-    setQuantity(1);
-    setSelectedSize("");
-    setSelectedColor("");
-    setSelectedImage("");
+    const loadProduct = async () => {
+      try {
+        setLoading(true);
+        setProduct(null);
+        setError("");
+        setQuantity(1);
+        setSelectedSize("");
+        setSelectedColor("");
+        setSelectedImage("");
 
-    const productRef = doc(db, "products", String(id));
+        const response = await fetch("http://localhost:5000/api/products");
 
-    const unsubscribe = onSnapshot(
-      productRef,
-      (snapshot) => {
-        if (snapshot.exists()) {
-          const productData = snapshot.data();
+        if (!response.ok) {
+          throw new Error("Unable to load products.");
+        }
 
+        const data = await response.json();
+        const products = Array.isArray(data) ? data : data.products || [];
+
+        const foundProduct = products.find(
+          (item) =>
+            String(item._id || item.id) === String(id) ||
+            String(item.id) === String(id),
+        );
+
+        if (foundProduct) {
           const loadedProduct = {
-            ...productData,
-            id: productData.id ?? snapshot.id,
+            ...foundProduct,
+            id: foundProduct._id || foundProduct.id,
           };
 
           setProduct(loadedProduct);
@@ -73,45 +73,48 @@ function ProductDetails() {
         } else {
           setProduct(null);
         }
-
+      } catch (fetchError) {
+        console.error("Product Details Error:", fetchError);
+        setError("Unable to load product. Please try again.");
+      } finally {
         setLoading(false);
-      },
-      (firebaseError) => {
-        console.log("Product Details Error:", firebaseError);
+      }
+    };
 
-        setError(
-          firebaseError.code === "permission-denied"
-            ? "You do not have permission to view this product."
-            : "Unable to load product. Please try again.",
-        );
-
-        setLoading(false);
-      },
-    );
-
-    return () => unsubscribe();
+    loadProduct();
   }, [id]);
 
-  // LOAD REVIEWS FROM FIREBASE
+  // LOAD REVIEWS FROM MONGODB
   useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, "reviews"),
-      (snapshot) => {
-        const loadedReviews = snapshot.docs.map((item) => ({
-          ...item.data(),
-          firestoreId: item.id,
-        }));
+    const loadReviews = async () => {
+      try {
+        setReviewsLoading(true);
 
-        setReviews(loadedReviews);
-        setReviewsLoading(false);
-      },
-      (firebaseError) => {
-        console.log("Reviews Fetch Error:", firebaseError);
-        setReviewsLoading(false);
-      },
-    );
+        const response = await fetch("http://localhost:5000/api/reviews");
 
-    return () => unsubscribe();
+        if (!response.ok) {
+          throw new Error("Unable to load reviews.");
+        }
+
+        const data = await response.json();
+
+        const loadedReviews = Array.isArray(data) ? data : data.reviews || [];
+
+        setReviews(
+          loadedReviews.map((item) => ({
+            ...item,
+            id: item._id || item.id,
+          })),
+        );
+      } catch (fetchError) {
+        console.error("Reviews Fetch Error:", fetchError);
+        setReviews([]);
+      } finally {
+        setReviewsLoading(false);
+      }
+    };
+
+    loadReviews();
   }, []);
 
   if (loading) {
@@ -299,7 +302,7 @@ function ProductDetails() {
     }
   };
 
-  // SUBMIT REVIEW FOR ADMIN APPROVAL
+  // SUBMIT REVIEW TO MONGODB
   const handleReviewSubmit = async (e) => {
     e.preventDefault();
 
@@ -324,10 +327,22 @@ function ProductDetails() {
         date: new Date().toLocaleDateString("en-PK"),
         showOnHome: true,
         status: "pending",
-        createdAt: serverTimestamp(),
+        createdAt: new Date().toISOString(),
       };
 
-      await addDoc(collection(db, "reviews"), newReview);
+      const response = await fetch("http://localhost:5000/api/reviews", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(newReview),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || "Unable to submit your review.");
+      }
 
       setCustomerName("");
       setReviewText("");
@@ -336,13 +351,11 @@ function ProductDetails() {
       alert(
         "Your review has been submitted successfully! It will appear after admin approval.",
       );
-    } catch (firebaseError) {
-      console.log("Submit Review Error:", firebaseError);
-
+    } catch (reviewError) {
+      console.error("Submit Review Error:", reviewError);
       alert(
-        firebaseError.code === "permission-denied"
-          ? "You do not have permission to submit a review."
-          : "Unable to submit your review. Please try again.",
+        reviewError.message ||
+          "Unable to submit your review. Please try again.",
       );
     } finally {
       setSubmittingReview(false);
@@ -431,7 +444,6 @@ function ProductDetails() {
               {hasDiscount && (
                 <>
                   <del>Rs. {originalPrice.toLocaleString("en-PK")}</del>
-
                   <span>{discountPercentage}% OFF</span>
                 </>
               )}
@@ -655,7 +667,7 @@ function ProductDetails() {
             </p>
           ) : (
             [...productReviews].reverse().map((review) => (
-              <div className="review-card" key={review.firestoreId}>
+              <div className="review-card" key={review.id}>
                 <div className="review-top">
                   <h4>{review.customerName}</h4>
                   <span>{review.date}</span>

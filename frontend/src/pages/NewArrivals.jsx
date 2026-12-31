@@ -2,8 +2,9 @@ import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useCart } from "../Components/CartContext";
 
-import { collection, onSnapshot } from "firebase/firestore";
-import { db } from "../Config/firebase";
+const PRODUCTS_API = "http://localhost:5000/api/products";
+const CATEGORIES_API = "http://localhost:5000/api/categories";
+const REVIEWS_API = "http://localhost:5000/api/reviews";
 
 function NewArrivals() {
   const navigate = useNavigate();
@@ -26,92 +27,133 @@ function NewArrivals() {
   const [sortOrder, setSortOrder] = useState("default");
   const [selectedProduct, setSelectedProduct] = useState(null);
 
-  // Load products from Firebase
+  // LOAD PRODUCTS FROM MONGODB
   useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, "products"),
-      (snapshot) => {
-        const firebaseProducts = snapshot.docs.map((item) => {
-          const data = item.data();
+    let isMounted = true;
 
-          return {
-            ...data,
-            id: data.id ?? item.id,
-            discountPercent: Number(data.discountPercent || 0),
-          };
-        });
+    const loadProducts = async () => {
+      try {
+        const response = await fetch(PRODUCTS_API);
 
-        setProducts(firebaseProducts);
-        setLoading(false);
-        setError("");
-      },
-      (firebaseError) => {
-        console.log("Products Fetch Error:", firebaseError);
+        if (!response.ok) {
+          throw new Error("Unable to load products.");
+        }
 
-        setError(
-          firebaseError.code === "permission-denied"
-            ? "You do not have permission to view products."
-            : "Unable to load products. Please try again.",
-        );
+        const data = await response.json();
 
-        setLoading(false);
-      },
-    );
+        const loadedProducts = (Array.isArray(data) ? data : [])
+          .filter(
+            (product) =>
+              product.showOnStore !== false && product.isHidden !== true,
+          )
+          .map((product) => ({
+            ...product,
+            id: product._id || product.id,
+            discountPercent: Number(product.discountPercent || 0),
+            images:
+              Array.isArray(product.images) && product.images.length > 0
+                ? product.images
+                : product.image
+                  ? [product.image]
+                  : [],
+          }));
 
-    return () => unsubscribe();
+        if (isMounted) {
+          setProducts(loadedProducts);
+          setError("");
+        }
+      } catch (apiError) {
+        console.error("Products Fetch Error:", apiError);
+
+        if (isMounted) {
+          setError("Unable to load products. Please try again.");
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    loadProducts();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
-  // Load categories from Firebase
+  // LOAD CATEGORIES FROM MONGODB
   useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, "categories"),
-      (snapshot) => {
-        const firebaseCategories = snapshot.docs.map((item) => ({
-          id: item.id,
-          ...item.data(),
-        }));
+    let isMounted = true;
 
-        setCategories(firebaseCategories);
-      },
-      (firebaseError) => {
-        console.log("Categories Fetch Error:", firebaseError);
-      },
-    );
+    const loadCategories = async () => {
+      try {
+        const response = await fetch(CATEGORIES_API);
 
-    return () => unsubscribe();
+        if (!response.ok) {
+          throw new Error("Unable to load categories.");
+        }
+
+        const data = await response.json();
+
+        if (isMounted) {
+          setCategories(Array.isArray(data) ? data : []);
+        }
+      } catch (apiError) {
+        console.error("Categories Fetch Error:", apiError);
+      }
+    };
+
+    loadCategories();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
-  // Load reviews from Firebase
+  // LOAD REVIEWS FROM MONGODB
   useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, "reviews"),
-      (snapshot) => {
-        const firebaseReviews = snapshot.docs.map((item) => ({
-          ...item.data(),
-          firestoreId: item.id,
-        }));
+    let isMounted = true;
 
-        setReviews(firebaseReviews);
-      },
-      (firebaseError) => {
-        console.log("Reviews Fetch Error:", firebaseError);
-      },
-    );
+    const loadReviews = async () => {
+      try {
+        const response = await fetch(REVIEWS_API);
 
-    return () => unsubscribe();
+        if (!response.ok) {
+          throw new Error("Unable to load reviews.");
+        }
+
+        const data = await response.json();
+
+        if (isMounted) {
+          setReviews(Array.isArray(data) ? data : []);
+        }
+      } catch (apiError) {
+        console.error("Reviews Fetch Error:", apiError);
+      }
+    };
+
+    loadReviews();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
-  // Dynamic category names
+  // DYNAMIC CATEGORY NAMES
   const categoryNames =
     categories.length > 0
-      ? categories.map((category) => category.name)
+      ? categories
+          .filter((category) => category.isHidden !== true)
+          .map((category) => category.name)
+          .filter(Boolean)
       : [
           ...new Set(
             products.map((product) => product.category).filter(Boolean),
           ),
         ];
 
-  // Get product tags (supports old single-tag products)
+  // GET PRODUCT TAGS
   const getProductTags = (product) => {
     if (Array.isArray(product.tags)) {
       return product.tags;
@@ -120,7 +162,7 @@ function NewArrivals() {
     return product.tag ? [product.tag] : [];
   };
 
-  // Get valid discount percentage
+  // GET DISCOUNT
   const getDiscount = (product) => {
     const discount = Number(product.discountPercent || 0);
 
@@ -131,7 +173,7 @@ function NewArrivals() {
     return discount;
   };
 
-  // Calculate discounted price
+  // CALCULATE DISCOUNTED PRICE
   const getDiscountedPrice = (product) => {
     const originalPrice = Number(product.price || 0);
     const discount = getDiscount(product);
@@ -139,7 +181,7 @@ function NewArrivals() {
     return Math.round(originalPrice * (1 - discount / 100));
   };
 
-  // Calculate rating using approved reviews only
+  // PRODUCT RATING
   const getProductRating = (product) => {
     const productReviews = reviews.filter(
       (review) =>
@@ -165,7 +207,7 @@ function NewArrivals() {
     };
   };
 
-  // Prepare product for cart
+  // ADD TO CART
   const handleAddToCart = (product) => {
     const originalPrice = Number(product.price || 0);
     const discount = getDiscount(product);
@@ -179,7 +221,7 @@ function NewArrivals() {
     });
   };
 
-  // Search, category filter and sorting
+  // SEARCH, CATEGORY FILTER AND SORTING
   const filteredProducts = products
     .filter((product) => {
       const matchesCategory =
@@ -191,7 +233,7 @@ function NewArrivals() {
         product.name?.toLowerCase().includes(search) ||
         product.category?.toLowerCase().includes(search) ||
         getProductTags(product).some((tag) =>
-          tag.toLowerCase().includes(search),
+          String(tag).toLowerCase().includes(search),
         );
 
       return matchesCategory && matchesSearch;
@@ -277,19 +319,17 @@ function NewArrivals() {
                 <div className="product-card" key={product.id}>
                   <div className="product-image">
                     <img
-                      src={product.image}
+                      src={product.image || product.images?.[0]}
                       alt={product.name}
                       onClick={() => navigate(`/product/${product.id}`)}
                     />
 
-                    {/* DISCOUNT BADGE */}
                     {hasDiscount && (
                       <span className="product-discount-tag">
                         {discount}% OFF
                       </span>
                     )}
 
-                    {/* DYNAMIC PRODUCT TAGS */}
                     {productTags.length > 0 && (
                       <div className="product-tags">
                         {productTags.map((tag, index) => (
@@ -317,24 +357,20 @@ function NewArrivals() {
 
                   <div className="product-info">
                     <p>{product.category}</p>
-
                     <h3>{product.name}</h3>
 
                     <div className="customer-rating">
                       <span>★ {productRating.average}</span>
-
                       <small>
                         ({productRating.count}{" "}
                         {productRating.count === 1 ? "Review" : "Reviews"})
                       </small>
                     </div>
 
-                    {/* PRODUCT PRICES */}
                     <div className="product-prices">
                       {hasDiscount ? (
                         <>
                           <h4>Rs. {discountedPrice.toLocaleString("en-PK")}</h4>
-
                           <del>
                             Rs. {Number(product.price).toLocaleString("en-PK")}
                           </del>
@@ -387,7 +423,10 @@ function NewArrivals() {
             </button>
 
             <div className="quick-view-image">
-              <img src={selectedProduct.image} alt={selectedProduct.name} />
+              <img
+                src={selectedProduct.image || selectedProduct.images?.[0]}
+                alt={selectedProduct.name}
+              />
 
               {getDiscount(selectedProduct) > 0 && (
                 <span className="product-discount-tag">
@@ -399,7 +438,6 @@ function NewArrivals() {
             <div className="quick-view-info">
               <p>{selectedProduct.category}</p>
 
-              {/* QUICK VIEW TAGS */}
               {getProductTags(selectedProduct).length > 0 && (
                 <div className="product-tags">
                   {getProductTags(selectedProduct).map((tag, index) => (
@@ -416,7 +454,6 @@ function NewArrivals() {
 
               <p>{getProductRating(selectedProduct).count} Customer Reviews</p>
 
-              {/* QUICK VIEW PRICES */}
               <div className="product-prices quick-view-prices">
                 {getDiscount(selectedProduct) > 0 ? (
                   <>

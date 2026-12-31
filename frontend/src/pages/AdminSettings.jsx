@@ -1,9 +1,8 @@
 import { useState, useEffect } from "react";
 import { Settings, Save } from "lucide-react";
-import { doc, onSnapshot, setDoc } from "firebase/firestore";
-import { db } from "../Config/firebase";
 import "./AdminSettings.css";
-import ExportFirebaseButton from "../Components/ExportFirebaseButton";
+
+const API_URL = "http://localhost:5000/api/settings";
 
 const defaultSettings = {
   storeName: "ÉLAN STUDIO",
@@ -15,34 +14,57 @@ const defaultSettings = {
 
 function AdminSettings() {
   const [settings, setSettings] = useState(defaultSettings);
+  const [settingId, setSettingId] = useState(null);
+
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
+  // LOAD SETTINGS FROM MONGODB
   useEffect(() => {
-    const settingsRef = doc(db, "settings", "storeSettings");
+    const fetchSettings = async () => {
+      try {
+        const response = await fetch(API_URL);
 
-    const unsubscribe = onSnapshot(
-      settingsRef,
-      (snapshot) => {
-        if (snapshot.exists()) {
-          setSettings({
-            ...defaultSettings,
-            ...snapshot.data(),
-          });
+        if (!response.ok) {
+          throw new Error("Unable to load settings.");
         }
 
-        setLoading(false);
-      },
-      (error) => {
-        console.error("Settings loading error:", error);
-        setLoading(false);
-      },
-    );
+        const data = await response.json();
 
-    return () => unsubscribe();
+        // Find the existing store settings document
+        const storeSettings =
+          data.find(
+            (item) =>
+              item.id === "storeSettings" || item.key === "storeSettings",
+          ) ||
+          data.find(
+            (item) =>
+              item.storeName &&
+              item.key !== "homepageSettings" &&
+              item.id !== "homepageSettings",
+          );
+
+        if (storeSettings) {
+          setSettingId(storeSettings._id);
+
+          setSettings({
+            ...defaultSettings,
+            ...storeSettings,
+          });
+        }
+      } catch (error) {
+        console.error("Settings loading error:", error);
+        alert("Unable to load store settings.");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchSettings();
   }, []);
 
+  // HANDLE INPUT CHANGES
   const handleChange = (e) => {
     setSettings({
       ...settings,
@@ -52,12 +74,16 @@ function AdminSettings() {
     setSaved(false);
   };
 
+  // SAVE SETTINGS TO MONGODB
   const handleSave = async (e) => {
     e.preventDefault();
 
     const updatedSettings = {
-      ...settings,
       storeName: settings.storeName.trim(),
+      email: settings.email.trim(),
+      phone: settings.phone.trim(),
+      address: settings.address.trim(),
+      currency: settings.currency,
     };
 
     if (!updatedSettings.storeName) {
@@ -68,9 +94,32 @@ function AdminSettings() {
     try {
       setSaving(true);
 
-      await setDoc(doc(db, "settings", "storeSettings"), updatedSettings, {
-        merge: true,
+      const isUpdating = Boolean(settingId);
+
+      const url = isUpdating ? `${API_URL}/${settingId}` : API_URL;
+
+      const response = await fetch(url, {
+        method: isUpdating ? "PUT" : "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          id: "storeSettings",
+          key: "storeSettings",
+          ...updatedSettings,
+        }),
       });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to save settings.");
+      }
+
+      // Save MongoDB document ID
+      if (data.setting?._id) {
+        setSettingId(data.setting._id);
+      }
 
       setSettings(updatedSettings);
       setSaved(true);
@@ -78,7 +127,7 @@ function AdminSettings() {
       alert("Store settings saved successfully!");
     } catch (error) {
       console.error("Settings save error:", error);
-      alert("Unable to save settings. Please try again.");
+      alert(error.message || "Unable to save settings. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -208,18 +257,6 @@ function AdminSettings() {
           </button>
         </div>
       </form>
-
-      {/* FIREBASE DATA EXPORT */}
-      <div style={{ marginTop: "25px" }}>
-        <h3>Database Migration</h3>
-
-        <p>
-          Export your existing Firebase data into a JSON file for MongoDB
-          migration.
-        </p>
-
-        <ExportFirebaseButton />
-      </div>
     </main>
   );
 }

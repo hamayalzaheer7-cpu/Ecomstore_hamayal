@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+
 import {
   ShoppingBag,
   Heart,
@@ -13,8 +14,6 @@ import {
 } from "lucide-react";
 
 import { useCart } from "../Components/CartContext";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
-import { db } from "../Config/firebase";
 
 function CustomerDashboard() {
   const [customer, setCustomer] = useState(null);
@@ -23,6 +22,7 @@ function CustomerDashboard() {
 
   const { cart, wishlist } = useCart();
 
+  // Get logged-in customer
   useEffect(() => {
     const savedCustomer = localStorage.getItem("elan-customer-login");
 
@@ -31,108 +31,145 @@ function CustomerDashboard() {
         setCustomer(JSON.parse(savedCustomer));
       } catch (error) {
         console.error("Customer data error:", error);
+        setLoading(false);
       }
+    } else {
+      setLoading(false);
     }
   }, []);
 
+  // Fetch customer orders from MongoDB API
   useEffect(() => {
     if (!customer) {
       setLoading(false);
       return;
     }
 
-    const queries = [];
+    const fetchOrders = async () => {
+      const customerId = String(customer.id || customer._id || "");
+      const customerEmail = String(customer.email || "")
+        .trim()
+        .toLowerCase();
 
-    if (customer.id) {
-      queries.push(
-        query(collection(db, "orders"), where("customerId", "==", customer.id)),
-      );
+      if (!customerId && !customerEmail) {
+        setLoading(false);
+        return;
+      }
 
-      queries.push(
-        query(
-          collection(db, "orders"),
-          where("customer.id", "==", customer.id),
-        ),
-      );
-    }
+      try {
+        setLoading(true);
 
-    if (customer.email) {
-      queries.push(
-        query(
-          collection(db, "orders"),
-          where("customerEmail", "==", customer.email),
-        ),
-      );
+        const token = localStorage.getItem("elan-customer-token");
 
-      queries.push(
-        query(collection(db, "orders"), where("email", "==", customer.email)),
-      );
-    }
+        const response = await fetch("http://localhost:5000/api/orders", {
+          headers: {
+            ...(token && {
+              Authorization: `Bearer ${token}`,
+            }),
+          },
+        });
 
-    if (queries.length === 0) {
-      setLoading(false);
-      return;
-    }
+        const data = await response.json();
 
-    const results = {};
-    const unsubscribers = [];
+        if (!response.ok) {
+          throw new Error(data.message || "Unable to load orders.");
+        }
 
-    queries.forEach((ordersQuery, index) => {
-      const unsubscribe = onSnapshot(
-        ordersQuery,
-        (snapshot) => {
-          results[index] = snapshot.docs.map((doc) => ({
-            id: doc.id,
-            ...doc.data(),
-          }));
+        const allOrders = Array.isArray(data)
+          ? data
+          : Array.isArray(data.orders)
+            ? data.orders
+            : Array.isArray(data.data)
+              ? data.data
+              : [];
 
-          const allOrders = Object.values(results).flat();
-
-          const uniqueOrders = Array.from(
-            new Map(allOrders.map((order) => [order.id, order])).values(),
+        // Filter orders belonging to logged-in customer
+        const customerOrders = allOrders.filter((order) => {
+          const orderCustomerId = String(
+            order.customerId || order.customer?.id || order.customer?._id || "",
           );
 
-          uniqueOrders.sort((a, b) => {
-            const dateA = a.createdAt?.toDate
-              ? a.createdAt.toDate()
-              : new Date(a.createdAt || 0);
+          const orderEmails = [
+            order.customerEmail,
+            order.email,
+            order.customer?.email,
+          ]
+            .filter(Boolean)
+            .map((email) => String(email).trim().toLowerCase());
 
-            const dateB = b.createdAt?.toDate
-              ? b.createdAt.toDate()
-              : new Date(b.createdAt || 0);
+          const idMatches = customerId && orderCustomerId === customerId;
 
-            return dateB - dateA;
-          });
+          const emailMatches =
+            customerEmail && orderEmails.includes(customerEmail);
 
-          setOrders(uniqueOrders);
-          setLoading(false);
-        },
-        (error) => {
-          console.error("Orders loading error:", error);
-          setLoading(false);
-        },
-      );
+          return idMatches || emailMatches;
+        });
 
-      unsubscribers.push(unsubscribe);
-    });
+        // Remove duplicate orders
+        const uniqueOrders = Array.from(
+          new Map(
+            customerOrders.map((order) => [
+              String(
+                order._id || order.id || order.orderId || order.orderNumber,
+              ),
+              {
+                ...order,
+                id: String(
+                  order._id || order.id || order.orderId || order.orderNumber,
+                ),
+              },
+            ]),
+          ).values(),
+        );
 
-    return () => {
-      unsubscribers.forEach((unsubscribe) => unsubscribe());
+        // Sort newest orders first
+        uniqueOrders.sort((a, b) => {
+          const getTime = (order) => {
+            const date = order.createdAt || order.orderDate || order.date;
+
+            if (!date) return 0;
+
+            if (date.seconds) {
+              return date.seconds * 1000;
+            }
+
+            return new Date(date).getTime() || 0;
+          };
+
+          return getTime(b) - getTime(a);
+        });
+
+        setOrders(uniqueOrders);
+      } catch (error) {
+        console.error("Orders loading error:", error);
+        setOrders([]);
+      } finally {
+        setLoading(false);
+      }
     };
+
+    fetchOrders();
   }, [customer]);
 
+  // Delivered orders count
   const deliveredOrders = useMemo(() => {
     return orders.filter(
-      (order) => String(order.status || "").toLowerCase() === "delivered",
+      (order) =>
+        String(order.status || order.orderStatus || "").toLowerCase() ===
+        "delivered",
     ).length;
   }, [orders]);
 
+  // Latest 3 orders
   const recentOrders = orders.slice(0, 3);
 
+  // Format order date
   const getOrderDate = (date) => {
     if (!date) return "Date unavailable";
 
-    const orderDate = date?.toDate ? date.toDate() : new Date(date);
+    const orderDate = date.seconds
+      ? new Date(date.seconds * 1000)
+      : new Date(date);
 
     if (Number.isNaN(orderDate.getTime())) {
       return "Date unavailable";
@@ -145,10 +182,12 @@ function CustomerDashboard() {
     });
   };
 
+  // Get order total
   const getOrderTotal = (order) => {
     return Number(order.totalAmount ?? order.total ?? order.grandTotal ?? 0);
   };
 
+  // Status CSS class
   const getStatusClass = (status) => {
     const value = String(status || "Pending").toLowerCase();
 
@@ -167,14 +206,14 @@ function CustomerDashboard() {
   const stats = [
     {
       title: "Total Orders",
-      value: orders.length,
+      value: loading ? "..." : orders.length,
       icon: ShoppingBag,
       color: "green",
       link: "/customer-dashboard/orders",
     },
     {
       title: "Delivered",
-      value: deliveredOrders,
+      value: loading ? "..." : deliveredOrders,
       icon: CheckCircle2,
       color: "blue",
       link: "/customer-dashboard/orders",
@@ -280,45 +319,52 @@ function CustomerDashboard() {
           </div>
         ) : recentOrders.length > 0 ? (
           <div className="customer-recent-orders-list">
-            {recentOrders.map((order) => (
-              <div className="customer-recent-order" key={order.id}>
-                <div className="customer-order-icon">
-                  <Package size={23} />
+            {recentOrders.map((order) => {
+              const orderId =
+                order.orderNumber || order.orderId || order._id || order.id;
+
+              const status = order.status || order.orderStatus || "Pending";
+
+              return (
+                <div className="customer-recent-order" key={order.id}>
+                  <div className="customer-order-icon">
+                    <Package size={23} />
+                  </div>
+
+                  <div className="customer-order-main">
+                    <h3>Order #{orderId}</h3>
+
+                    <p>
+                      <Clock size={14} />
+                      {getOrderDate(
+                        order.createdAt || order.orderDate || order.date,
+                      )}
+                    </p>
+                  </div>
+
+                  <div className="customer-order-total">
+                    <span>Order Total</span>
+                    <strong>
+                      Rs. {getOrderTotal(order).toLocaleString("en-PK")}
+                    </strong>
+                  </div>
+
+                  <span
+                    className={`customer-order-status ${getStatusClass(status)}`}
+                  >
+                    {status}
+                  </span>
+
+                  <Link
+                    to={`/track-order/${encodeURIComponent(orderId)}`}
+                    className="customer-order-view"
+                    title="Track Order"
+                  >
+                    <ArrowRight size={18} />
+                  </Link>
                 </div>
-
-                <div className="customer-order-main">
-                  <h3>Order #{order.orderNumber || order.id.slice(0, 8)}</h3>
-
-                  <p>
-                    <Clock size={14} />
-                    {getOrderDate(order.createdAt)}
-                  </p>
-                </div>
-
-                <div className="customer-order-total">
-                  <span>Order Total</span>
-                  <strong>
-                    Rs. {getOrderTotal(order).toLocaleString("en-PK")}
-                  </strong>
-                </div>
-
-                <span
-                  className={`customer-order-status ${getStatusClass(
-                    order.status,
-                  )}`}
-                >
-                  {order.status || "Pending"}
-                </span>
-
-                <Link
-                  to={`/track-order/${order.orderNumber || order.id}`}
-                  className="customer-order-view"
-                  title="Track Order"
-                >
-                  <ArrowRight size={18} />
-                </Link>
-              </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <div className="customer-dashboard-empty">

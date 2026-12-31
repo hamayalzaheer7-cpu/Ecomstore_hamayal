@@ -1,75 +1,8 @@
 import { useState, useEffect } from "react";
-
-import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  onSnapshot,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  writeBatch,
-  serverTimestamp,
-} from "firebase/firestore";
-
 import { Upload, X } from "lucide-react";
-import { db } from "../Config/firebase";
 
-const defaultProducts = [
-  {
-    id: 1,
-    name: "Classic Outfit",
-    category: "Clothing",
-    price: 3500,
-    discountPercent: 0,
-    image: "/images/outfit.jpg",
-    description: "A timeless outfit designed for effortless everyday elegance.",
-    tags: ["NEW"],
-    stock: 10,
-    sizes: ["S", "M", "L", "XL"],
-    colors: [],
-  },
-  {
-    id: 2,
-    name: "Elegant Handbag",
-    category: "Bags",
-    price: 2800,
-    discountPercent: 0,
-    image: "/images/bag.jpg",
-    description: "An elegant handbag that adds a refined touch to your look.",
-    tags: ["TRENDING"],
-    stock: 10,
-    sizes: [],
-    colors: [],
-  },
-  {
-    id: 3,
-    name: "Modern Shoes",
-    category: "Shoes",
-    price: 4200,
-    discountPercent: 0,
-    image: "/images/shoes.jpg",
-    description: "Comfortable and stylish shoes for every occasion.",
-    tags: [],
-    stock: 10,
-    sizes: ["36", "37", "38", "39", "40", "41"],
-    colors: [],
-  },
-  {
-    id: 4,
-    name: "Luxury Watch",
-    category: "Accessories",
-    price: 3000,
-    discountPercent: 0,
-    image: "/images/watch.jpg",
-    description: "A sophisticated watch made to complete your style.",
-    tags: ["BEST SELLER"],
-    stock: 10,
-    sizes: [],
-    colors: [],
-  },
-];
+const PRODUCTS_API = "http://localhost:5000/api/products";
+const CATEGORIES_API = "http://localhost:5000/api/categories";
 
 const initialForm = {
   name: "",
@@ -94,6 +27,7 @@ function AdminProducts() {
 
   const [tagInput, setTagInput] = useState("");
   const [editId, setEditId] = useState(null);
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -110,167 +44,66 @@ function AdminProducts() {
           .filter((category) => category.isHidden !== true)
           .map((category) => category.name)
           .filter(Boolean)
-      : [...new Set(products.map((product) => product.category).filter(Boolean))];
+      : [
+          ...new Set(
+            products.map((product) => product.category).filter(Boolean),
+          ),
+        ];
 
-  // LOAD PRODUCTS AND MIGRATE OLD DATA
-  useEffect(() => {
-    let unsubscribe;
-    let active = true;
+  // LOAD PRODUCTS AND CATEGORIES FROM MONGODB
+  const loadData = async () => {
+    try {
+      const [productsResponse, categoriesResponse] = await Promise.all([
+        fetch(PRODUCTS_API),
+        fetch(CATEGORIES_API),
+      ]);
 
-    const loadProducts = async () => {
-      try {
-        const productsRef = collection(db, "products");
-        const migrationRef = doc(db, "appMetadata", "productsMigration");
-
-        const [productsSnapshot, migrationSnapshot] = await Promise.all([
-          getDocs(productsRef),
-          getDoc(migrationRef),
-        ]);
-
-        if (!migrationSnapshot.exists()) {
-          if (productsSnapshot.empty) {
-            let oldProducts = [];
-
-            try {
-              oldProducts = JSON.parse(
-                localStorage.getItem("elan-products") || "[]"
-              );
-            } catch {
-              oldProducts = [];
-            }
-
-            const productsToImport =
-              Array.isArray(oldProducts) && oldProducts.length > 0
-                ? oldProducts
-                : defaultProducts;
-
-            const batch = writeBatch(db);
-
-            productsToImport.forEach((product, index) => {
-              const productId = Number(product.id) || Date.now() + index;
-
-              const oldTags = Array.isArray(product.tags)
-                ? product.tags
-                : product.tag
-                  ? [product.tag]
-                  : [];
-
-              batch.set(doc(db, "products", String(productId)), {
-                ...product,
-                id: productId,
-                price: Number(product.price || 0),
-                discountPercent: Number(product.discountPercent || 0),
-                tags: oldTags,
-                stock: Number(product.stock ?? 10),
-                sizes: Array.isArray(product.sizes) ? product.sizes : [],
-                colors: Array.isArray(product.colors) ? product.colors : [],
-                featured: product.featured === true || product.isFeatured === true,
-                showOnStore:
-                  product.showOnStore !== false && product.isHidden !== true,
-                images:
-                  Array.isArray(product.images) && product.images.length > 0
-                    ? product.images
-                    : product.image
-                      ? [product.image]
-                      : [],
-              });
-            });
-
-            batch.set(migrationRef, {
-              completed: true,
-              source: oldProducts.length > 0 ? "localStorage" : "defaultProducts",
-              completedAt: serverTimestamp(),
-            });
-
-            await batch.commit();
-          } else {
-            await setDoc(migrationRef, {
-              completed: true,
-              source: "existingFirestoreProducts",
-              completedAt: serverTimestamp(),
-            });
-          }
-        }
-
-        if (!active) return;
-
-        unsubscribe = onSnapshot(
-          productsRef,
-          (snapshot) => {
-            const loadedProducts = snapshot.docs.map((item) => {
-              const data = item.data();
-              const fallbackId = Number(item.id);
-
-              return {
-                ...data,
-                id: data.id ?? (Number.isNaN(fallbackId) ? item.id : fallbackId),
-                discountPercent: Number(data.discountPercent || 0),
-                stock: Number(data.stock ?? 10),
-                sizes: Array.isArray(data.sizes) ? data.sizes : [],
-                colors: Array.isArray(data.colors) ? data.colors : [],
-                featured: data.featured === true || data.isFeatured === true,
-                showOnStore:
-                  data.showOnStore !== false && data.isHidden !== true,
-                images:
-                  Array.isArray(data.images) && data.images.length > 0
-                    ? data.images
-                    : data.image
-                      ? [data.image]
-                      : [],
-              };
-            });
-
-            setProducts(loadedProducts);
-            setLoading(false);
-            setError("");
-          },
-          (firebaseError) => {
-            console.log("Products Listener Error:", firebaseError);
-            setError("Unable to load products from Firebase.");
-            setLoading(false);
-          }
-        );
-      } catch (firebaseError) {
-        console.log("Load Products Error:", firebaseError);
-
-        if (active) {
-          setError(
-            firebaseError.code === "permission-denied"
-              ? "Firebase permission denied. Check Firestore Rules."
-              : "Unable to connect to Firebase."
-          );
-
-          setLoading(false);
-        }
+      if (!productsResponse.ok) {
+        throw new Error("Unable to load products.");
       }
-    };
 
-    loadProducts();
-
-    return () => {
-      active = false;
-      if (unsubscribe) unsubscribe();
-    };
-  }, []);
-
-  // LOAD CATEGORIES
-  useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, "categories"),
-      (snapshot) => {
-        const loadedCategories = snapshot.docs.map((item) => ({
-          id: item.id,
-          ...item.data(),
-        }));
-
-        setCategories(loadedCategories);
-      },
-      (firebaseError) => {
-        console.log("Categories Listener Error:", firebaseError);
+      if (!categoriesResponse.ok) {
+        throw new Error("Unable to load categories.");
       }
-    );
 
-    return () => unsubscribe();
+      const productsData = await productsResponse.json();
+      const categoriesData = await categoriesResponse.json();
+
+      const loadedProducts = productsData.map((product) => ({
+        ...product,
+        id: product.id ?? product._id,
+        discountPercent: Number(product.discountPercent || 0),
+        stock: Number(product.stock ?? 10),
+        sizes: Array.isArray(product.sizes) ? product.sizes : [],
+        colors: Array.isArray(product.colors) ? product.colors : [],
+        tags: Array.isArray(product.tags)
+          ? product.tags
+          : product.tag
+            ? [product.tag]
+            : [],
+        featured: product.featured === true || product.isFeatured === true,
+        showOnStore: product.showOnStore !== false && product.isHidden !== true,
+        images:
+          Array.isArray(product.images) && product.images.length > 0
+            ? product.images
+            : product.image
+              ? [product.image]
+              : [],
+      }));
+
+      setProducts(loadedProducts);
+      setCategories(categoriesData);
+      setError("");
+    } catch (apiError) {
+      console.error("Load Products Error:", apiError);
+      setError("Unable to connect to MongoDB. Please check your backend.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
   }, []);
 
   // SET FIRST AVAILABLE CATEGORY
@@ -293,7 +126,9 @@ function AdminProducts() {
     if (files.length === 0) return;
 
     if (!cloudName || !uploadPreset) {
-      setError("Cloudinary configuration missing. Please check your .env file.");
+      setError(
+        "Cloudinary configuration missing. Please check your .env file.",
+      );
       return;
     }
 
@@ -326,7 +161,7 @@ function AdminProducts() {
 
           xhr.open(
             "POST",
-            `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`
+            `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
           );
 
           xhr.upload.addEventListener("progress", (event) => {
@@ -334,7 +169,7 @@ function AdminProducts() {
               const currentTotal = completedBytes + event.loaded;
 
               setUploadProgress(
-                Math.min(99, Math.round((currentTotal / totalBytes) * 100))
+                Math.min(99, Math.round((currentTotal / totalBytes) * 100)),
               );
             }
           });
@@ -353,7 +188,9 @@ function AdminProducts() {
               completedBytes += file.size;
               resolve(response.secure_url);
             } else {
-              reject(new Error(response.error?.message || "Image upload failed."));
+              reject(
+                new Error(response.error?.message || "Image upload failed."),
+              );
             }
           };
 
@@ -387,7 +224,7 @@ function AdminProducts() {
   const handleRemoveImage = (indexToRemove) => {
     setForm((previous) => {
       const remainingImages = previous.images.filter(
-        (_, index) => index !== indexToRemove
+        (_, index) => index !== indexToRemove,
       );
 
       return {
@@ -405,7 +242,7 @@ function AdminProducts() {
     if (!newTag) return;
 
     const alreadyExists = form.tags.some(
-      (tag) => tag.toLowerCase() === newTag.toLowerCase()
+      (tag) => tag.toLowerCase() === newTag.toLowerCase(),
     );
 
     if (alreadyExists) {
@@ -457,7 +294,7 @@ function AdminProducts() {
     setUploadProgress(0);
   };
 
-  // ADD OR UPDATE PRODUCT
+  // ADD OR UPDATE PRODUCT IN MONGODB
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -496,13 +333,19 @@ function AdminProducts() {
 
     const sizes = [
       ...new Set(
-        form.sizesText.split(",").map((size) => size.trim()).filter(Boolean)
+        form.sizesText
+          .split(",")
+          .map((size) => size.trim())
+          .filter(Boolean),
       ),
     ];
 
     const colors = [
       ...new Set(
-        form.colorsText.split(",").map((color) => color.trim()).filter(Boolean)
+        form.colorsText
+          .split(",")
+          .map((color) => color.trim())
+          .filter(Boolean),
       ),
     ];
 
@@ -510,10 +353,8 @@ function AdminProducts() {
     setError("");
 
     try {
-      const productId = editId ?? Date.now();
-
       const productData = {
-        id: productId,
+        ...(editId !== null ? { id: editId } : { id: Date.now() }),
         name: form.name.trim(),
         category: form.category,
         price,
@@ -531,29 +372,36 @@ function AdminProducts() {
         isHidden: !form.showOnStore,
       };
 
-      const productRef = doc(db, "products", String(productId));
+      const isEditing = editId !== null;
 
-      if (editId !== null) {
-        await updateDoc(productRef, productData);
-        alert("Product updated successfully!");
-      } else {
-        await setDoc(productRef, {
-          ...productData,
-          createdAt: serverTimestamp(),
-        });
+      const response = await fetch(
+        isEditing ? `${PRODUCTS_API}/${editId}` : PRODUCTS_API,
+        {
+          method: isEditing ? "PUT" : "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(productData),
+        },
+      );
 
-        alert("Product added successfully!");
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to save product.");
       }
 
+      await loadData();
       resetForm();
-    } catch (firebaseError) {
-      console.log("Save Product Error:", firebaseError);
 
-      setError(
-        firebaseError.code === "permission-denied"
-          ? "You do not have permission to save products."
-          : "Unable to save product. Please try again."
+      alert(
+        isEditing
+          ? "Product updated successfully!"
+          : "Product added successfully!",
       );
+    } catch (apiError) {
+      console.error("Save Product Error:", apiError);
+      setError(apiError.message || "Unable to save product. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -585,35 +433,53 @@ function AdminProducts() {
       tags: oldTags,
       stock: String(product.stock ?? 10),
       sizesText: Array.isArray(product.sizes) ? product.sizes.join(", ") : "",
-      colorsText: Array.isArray(product.colors) ? product.colors.join(", ") : "",
+      colorsText: Array.isArray(product.colors)
+        ? product.colors.join(", ")
+        : "",
       featured: product.featured === true || product.isFeatured === true,
       showOnStore: product.showOnStore !== false && product.isHidden !== true,
     });
 
     setTagInput("");
-    setEditId(product.id);
+    setEditId(product._id || product.id);
     setUploadProgress(0);
 
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // DELETE PRODUCT
+  // DELETE PRODUCT FROM MONGODB
   const handleDelete = async (id) => {
     const confirmDelete = window.confirm(
-      "Are you sure you want to delete this product?"
+      "Are you sure you want to delete this product?",
     );
 
     if (!confirmDelete) return;
 
     try {
-      await deleteDoc(doc(db, "products", String(id)));
+      const response = await fetch(`${PRODUCTS_API}/${id}`, {
+        method: "DELETE",
+      });
 
-      if (editId === id) resetForm();
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to delete product.");
+      }
+
+      setProducts((previous) =>
+        previous.filter(
+          (product) => String(product._id || product.id) !== String(id),
+        ),
+      );
+
+      if (String(editId) === String(id)) {
+        resetForm();
+      }
 
       alert("Product deleted successfully!");
-    } catch (firebaseError) {
-      console.log("Delete Product Error:", firebaseError);
-      setError("Unable to delete product. Please try again.");
+    } catch (apiError) {
+      console.error("Delete Product Error:", apiError);
+      setError(apiError.message || "Unable to delete product.");
     }
   };
 
@@ -622,20 +488,47 @@ function AdminProducts() {
     const currentlyVisible =
       product.showOnStore !== false && product.isHidden !== true;
 
+    const updatedVisibility = !currentlyVisible;
+    const productId = product._id || product.id;
+
     try {
-      await updateDoc(doc(db, "products", String(product.id)), {
-        showOnStore: !currentlyVisible,
-        isHidden: currentlyVisible,
+      const response = await fetch(`${PRODUCTS_API}/${productId}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          showOnStore: updatedVisibility,
+          isHidden: !updatedVisibility,
+        }),
       });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to change visibility.");
+      }
+
+      setProducts((previous) =>
+        previous.map((item) =>
+          String(item._id || item.id) === String(productId)
+            ? {
+                ...item,
+                showOnStore: updatedVisibility,
+                isHidden: !updatedVisibility,
+              }
+            : item,
+        ),
+      );
 
       alert(
         currentlyVisible
           ? "Product hidden from store."
-          : "Product is now visible on store."
+          : "Product is now visible on store.",
       );
-    } catch (firebaseError) {
-      console.log("Product Visibility Error:", firebaseError);
-      setError("Unable to change product visibility.");
+    } catch (apiError) {
+      console.error("Product Visibility Error:", apiError);
+      setError(apiError.message || "Unable to change product visibility.");
     }
   };
 
@@ -748,7 +641,9 @@ function AdminProducts() {
                 type="text"
                 placeholder="S, M, L, XL"
                 value={form.sizesText}
-                onChange={(e) => setForm({ ...form, sizesText: e.target.value })}
+                onChange={(e) =>
+                  setForm({ ...form, sizesText: e.target.value })
+                }
               />
             </div>
 
@@ -759,7 +654,9 @@ function AdminProducts() {
                 type="text"
                 placeholder="Black, White, Beige"
                 value={form.colorsText}
-                onChange={(e) => setForm({ ...form, colorsText: e.target.value })}
+                onChange={(e) =>
+                  setForm({ ...form, colorsText: e.target.value })
+                }
               />
             </div>
 
@@ -953,11 +850,11 @@ function AdminProducts() {
                   : [];
 
               const productDiscount = Number(product.discountPercent || 0);
-              const hasDiscount =
-                productDiscount > 0 && productDiscount <= 100;
+
+              const hasDiscount = productDiscount > 0 && productDiscount <= 100;
 
               const discountedPrice = Math.round(
-                Number(product.price) * (1 - productDiscount / 100)
+                Number(product.price) * (1 - productDiscount / 100),
               );
 
               const isVisible =
@@ -966,7 +863,10 @@ function AdminProducts() {
               const productStock = Number(product.stock ?? 10);
 
               return (
-                <div className="admin-product-card" key={product.id}>
+                <div
+                  className="admin-product-card"
+                  key={product._id || product.id}
+                >
                   <img
                     src={product.image || "/images/clothing2.jpg"}
                     alt={product.name}
@@ -1043,7 +943,7 @@ function AdminProducts() {
 
                       <button
                         type="button"
-                        onClick={() => handleDelete(product.id)}
+                        onClick={() => handleDelete(product._id || product.id)}
                       >
                         Delete
                       </button>

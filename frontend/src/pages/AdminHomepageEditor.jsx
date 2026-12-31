@@ -2,8 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Save, ArrowLeft, Plus, Trash2, Upload, X } from "lucide-react";
 
-import { doc, onSnapshot, setDoc } from "firebase/firestore";
-import { db } from "../Config/firebase";
+const API_URL = "http://localhost:5000/api";
 
 const defaultContent = {
   heroHeading: "Discover Your Personal Style",
@@ -79,6 +78,8 @@ const defaultContent = {
 
 function AdminHomepageEditor() {
   const [content, setContent] = useState(defaultContent);
+  const [settingId, setSettingId] = useState(null);
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState({});
@@ -87,15 +88,37 @@ function AdminHomepageEditor() {
   const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME;
   const uploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET;
 
-  // LOAD HOMEPAGE SETTINGS
+  // LOAD HOMEPAGE SETTINGS FROM MONGODB
   useEffect(() => {
-    const homepageRef = doc(db, "settings", "homepageSettings");
+    const loadHomepageSettings = async () => {
+      try {
+        const response = await fetch(`${API_URL}/settings`);
 
-    const unsubscribe = onSnapshot(
-      homepageRef,
-      (snapshot) => {
-        if (snapshot.exists()) {
-          const saved = snapshot.data();
+        if (!response.ok) {
+          throw new Error("Unable to fetch homepage settings.");
+        }
+
+        const settings = await response.json();
+
+        // Find homepage settings document
+        const homepageSetting = settings.find(
+          (setting) =>
+            setting.id === "homepageSettings" ||
+            setting.key === "homepageSettings" ||
+            setting.name === "homepageSettings" ||
+            (setting.value &&
+              typeof setting.value === "object" &&
+              setting.value.heroHeading !== undefined) ||
+            setting.heroHeading !== undefined,
+        );
+
+        if (homepageSetting) {
+          setSettingId(homepageSetting._id);
+
+          const saved =
+            homepageSetting.value && typeof homepageSetting.value === "object"
+              ? homepageSetting.value
+              : homepageSetting;
 
           setContent({
             ...defaultContent,
@@ -104,6 +127,7 @@ function AdminHomepageEditor() {
             trendingItems: saved.trendingItems || defaultContent.trendingItems,
           });
         } else {
+          // Fallback to previously saved local homepage content
           let saved = {};
 
           try {
@@ -119,16 +143,30 @@ function AdminHomepageEditor() {
             trendingItems: saved.trendingItems || defaultContent.trendingItems,
           });
         }
-
-        setLoading(false);
-      },
-      (error) => {
+      } catch (error) {
         console.error("Homepage settings error:", error);
-        setLoading(false);
-      },
-    );
 
-    return () => unsubscribe();
+        // Fallback if API is unavailable
+        try {
+          const saved = JSON.parse(
+            localStorage.getItem("elan-homepage") || "{}",
+          );
+
+          setContent({
+            ...defaultContent,
+            ...saved,
+            features: saved.features || defaultContent.features,
+            trendingItems: saved.trendingItems || defaultContent.trendingItems,
+          });
+        } catch {
+          setContent(defaultContent);
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadHomepageSettings();
   }, []);
 
   // NORMAL INPUT CHANGE
@@ -229,17 +267,28 @@ function AdminHomepageEditor() {
 
       if (xhr.status >= 200 && xhr.status < 300 && response.secure_url) {
         onSuccess(response.secure_url);
-        setUploadProgress((prev) => ({ ...prev, [uploadKey]: 100 }));
+
+        setUploadProgress((prev) => ({
+          ...prev,
+          [uploadKey]: 100,
+        }));
       } else {
         alert(response.error?.message || "Image upload failed.");
       }
 
-      setUploading((prev) => ({ ...prev, [uploadKey]: false }));
+      setUploading((prev) => ({
+        ...prev,
+        [uploadKey]: false,
+      }));
     };
 
     xhr.onerror = () => {
       alert("Network error. Unable to upload image.");
-      setUploading((prev) => ({ ...prev, [uploadKey]: false }));
+
+      setUploading((prev) => ({
+        ...prev,
+        [uploadKey]: false,
+      }));
     };
 
     xhr.send(data);
@@ -262,7 +311,7 @@ function AdminHomepageEditor() {
     });
   };
 
-  // SAVE SETTINGS
+  // SAVE SETTINGS TO MONGODB
   const handleSave = async (e) => {
     e.preventDefault();
 
@@ -274,9 +323,42 @@ function AdminHomepageEditor() {
     setSaving(true);
 
     try {
-      await setDoc(doc(db, "settings", "homepageSettings"), content, {
-        merge: true,
-      });
+      let response;
+
+      if (settingId) {
+        // Update existing homepage settings
+        response = await fetch(`${API_URL}/settings/${settingId}`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(content),
+        });
+      } else {
+        // Create homepage settings if not already present
+        response = await fetch(`${API_URL}/settings`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            id: "homepageSettings",
+            key: "homepageSettings",
+            ...content,
+          }),
+        });
+      }
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to save homepage settings.");
+      }
+
+      // Save returned MongoDB ID for future updates
+      if (data.setting?._id) {
+        setSettingId(data.setting._id);
+      }
 
       localStorage.setItem("elan-homepage", JSON.stringify(content));
 
@@ -286,7 +368,9 @@ function AdminHomepageEditor() {
       alert("Homepage updated successfully!");
     } catch (error) {
       console.error("Homepage save error:", error);
-      alert("Unable to save homepage settings. Please try again.");
+      alert(
+        error.message || "Unable to save homepage settings. Please try again.",
+      );
     } finally {
       setSaving(false);
     }

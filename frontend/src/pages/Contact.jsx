@@ -1,7 +1,5 @@
 import { useState, useEffect } from "react";
 import { Mail, Phone, MapPin } from "lucide-react";
-import { doc, onSnapshot } from "firebase/firestore";
-import { db } from "../Config/firebase";
 
 function Contact() {
   const [settings, setSettings] = useState({
@@ -18,25 +16,52 @@ function Contact() {
     description: "",
   });
 
+  // Fetch store settings from MongoDB API
   useEffect(() => {
-    const settingsRef = doc(db, "settings", "storeSettings");
+    const fetchSettings = async () => {
+      try {
+        const response = await fetch("http://localhost:5000/api/settings");
 
-    const unsubscribe = onSnapshot(
-      settingsRef,
-      (snapshot) => {
-        if (snapshot.exists()) {
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || "Unable to load store settings.");
+        }
+
+        const allSettings = Array.isArray(data)
+          ? data
+          : Array.isArray(data.settings)
+            ? data.settings
+            : Array.isArray(data.data)
+              ? data.data
+              : [];
+
+        const storeSettings = allSettings.find(
+          (item) =>
+            item.id === "storeSettings" ||
+            item.key === "storeSettings" ||
+            item._id === "storeSettings",
+        );
+
+        if (storeSettings) {
+          const storeData =
+            storeSettings.value &&
+            typeof storeSettings.value === "object" &&
+            !Array.isArray(storeSettings.value)
+              ? { ...storeSettings, ...storeSettings.value }
+              : storeSettings;
+
           setSettings((prev) => ({
             ...prev,
-            ...snapshot.data(),
+            ...storeData,
           }));
         }
-      },
-      (error) => {
+      } catch (error) {
         console.error("Contact settings error:", error);
       }
-    );
+    };
 
-    return () => unsubscribe();
+    fetchSettings();
   }, []);
 
   const handleSubmit = (e) => {
@@ -50,9 +75,9 @@ function Contact() {
     }
 
     const mailtoLink = `mailto:${settings.email}?subject=${encodeURIComponent(
-      subject
+      subject,
     )}&body=${encodeURIComponent(
-      `Name: ${name}\nEmail: ${email}\n\n${description}`
+      `Name: ${name}\nEmail: ${email}\n\n${description}`,
     )}`;
 
     window.location.href = mailtoLink;
@@ -70,17 +95,13 @@ function Contact() {
       <div className="contact-heading">
         <p>WE WOULD LOVE TO HEAR FROM YOU</p>
         <h1>Contact Us</h1>
-        <span>
-          Have a question or need help? Get in touch with us.
-        </span>
+        <span>Have a question or need help? Get in touch with us.</span>
       </div>
 
       <div className="contact-container">
         <div className="contact-info">
           <h2>Let's Talk</h2>
-          <p>
-            We're here to help you with your shopping experience.
-          </p>
+          <p>We're here to help you with your shopping experience.</p>
 
           <div>
             <Mail />
@@ -106,9 +127,7 @@ function Contact() {
             placeholder="Your Name"
             required
             value={message.name}
-            onChange={(e) =>
-              setMessage({ ...message, name: e.target.value })
-            }
+            onChange={(e) => setMessage({ ...message, name: e.target.value })}
           />
 
           <input
@@ -116,9 +135,7 @@ function Contact() {
             placeholder="Your Email"
             required
             value={message.email}
-            onChange={(e) =>
-              setMessage({ ...message, email: e.target.value })
-            }
+            onChange={(e) => setMessage({ ...message, email: e.target.value })}
           />
 
           <input

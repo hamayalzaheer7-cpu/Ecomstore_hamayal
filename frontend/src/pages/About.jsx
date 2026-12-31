@@ -1,7 +1,5 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { doc, onSnapshot } from "firebase/firestore";
-import { db } from "../Config/firebase";
 
 import {
   Heart,
@@ -15,22 +13,38 @@ import {
 function About() {
   const [brandName, setBrandName] = useState("ÉLAN STUDIO");
 
-  // LOAD DYNAMIC STORE NAME
+  // LOAD STORE NAME FROM MONGODB API
   useEffect(() => {
-    const unsubscribe = onSnapshot(
-      doc(db, "settings", "storeSettings"),
-      (snapshot) => {
-        if (snapshot.exists()) {
-          const settings = snapshot.data();
-          setBrandName(settings.storeName?.trim() || "ÉLAN STUDIO");
-        }
-      },
-      (error) => {
-        console.log("About Settings Error:", error);
-      }
-    );
+    const fetchStoreSettings = async () => {
+      try {
+        const response = await fetch("http://localhost:5000/api/settings");
 
-    return () => unsubscribe();
+        if (!response.ok) {
+          throw new Error("Unable to fetch store settings.");
+        }
+
+        const result = await response.json();
+
+        const allSettings = Array.isArray(result)
+          ? result
+          : result.settings || [result];
+
+        const storeSettings = allSettings.find(
+          (item) =>
+            item.id === "storeSettings" ||
+            item.key === "storeSettings" ||
+            item._id === "storeSettings",
+        );
+
+        if (storeSettings) {
+          setBrandName(storeSettings.storeName?.trim() || "ÉLAN STUDIO");
+        }
+      } catch (error) {
+        console.error("About Settings Error:", error);
+      }
+    };
+
+    fetchStoreSettings();
   }, []);
 
   return (
@@ -102,9 +116,7 @@ function About() {
 
       {/* Why Choose Us */}
       <section className="about-why">
-        <p className="about-label">
-          THE {brandName.toUpperCase()} EXPERIENCE
-        </p>
+        <p className="about-label">THE {brandName.toUpperCase()} EXPERIENCE</p>
         <h2>Why Choose {brandName}?</h2>
         <p className="about-section-text">
           We focus on making every part of your shopping journey special.

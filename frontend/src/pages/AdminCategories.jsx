@@ -1,49 +1,10 @@
 import { useEffect, useState } from "react";
 
-import {
-  collection,
-  doc,
-  getDocs,
-  onSnapshot,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  writeBatch,
-  serverTimestamp,
-} from "firebase/firestore";
+const API_URL = "http://localhost:5000/api";
 
-import { db } from "../Config/firebase";
+const getCategoryId = (category) => category._id || category.id;
 
-const defaultCategories = [
-  {
-    id: "clothing",
-    name: "Clothing",
-    image: "",
-  },
-  {
-    id: "bags",
-    name: "Bags",
-    image: "",
-  },
-  {
-    id: "shoes",
-    name: "Shoes",
-    image: "",
-  },
-  {
-    id: "accessories",
-    name: "Accessories",
-    image: "",
-  },
-];
-
-const createCategoryId = (name) => {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-};
+const getProductId = (product) => product._id || product.id;
 
 function AdminCategories() {
   const [categories, setCategories] = useState([]);
@@ -62,77 +23,39 @@ function AdminCategories() {
 
   const [error, setError] = useState("");
 
-  // Initialize default categories if collection is empty
-  useEffect(() => {
-    const initializeCategories = async () => {
-      try {
-        const categoriesRef = collection(db, "categories");
-        const snapshot = await getDocs(categoriesRef);
+  // Load categories and products from MongoDB
+  const fetchData = async () => {
+    try {
+      setLoading(true);
+      setError("");
 
-        if (snapshot.empty) {
-          const batch = writeBatch(db);
+      const [categoriesResponse, productsResponse] = await Promise.all([
+        fetch(`${API_URL}/categories`),
+        fetch(`${API_URL}/products`),
+      ]);
 
-          defaultCategories.forEach((category) => {
-            batch.set(doc(db, "categories", category.id), {
-              name: category.name,
-              image: category.image,
-              createdAt: serverTimestamp(),
-            });
-          });
-
-          await batch.commit();
-        }
-      } catch (err) {
-        console.log("Category Initialization Error:", err);
-        setError("Unable to initialize categories.");
+      if (!categoriesResponse.ok || !productsResponse.ok) {
+        throw new Error("Unable to load categories or products.");
       }
-    };
 
-    initializeCategories();
-  }, []);
+      const [categoriesData, productsData] = await Promise.all([
+        categoriesResponse.json(),
+        productsResponse.json(),
+      ]);
 
-  // Load categories in real time
+      setCategories(Array.isArray(categoriesData) ? categoriesData : []);
+
+      setProducts(Array.isArray(productsData) ? productsData : []);
+    } catch (err) {
+      console.error("Category Fetch Error:", err);
+      setError("Unable to load categories. Please refresh the page.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, "categories"),
-      (snapshot) => {
-        const loadedCategories = snapshot.docs.map((item) => ({
-          id: item.id,
-          ...item.data(),
-        }));
-
-        setCategories(loadedCategories);
-        setLoading(false);
-        setError("");
-      },
-      (err) => {
-        console.log("Categories Error:", err);
-        setError("Unable to load categories.");
-        setLoading(false);
-      },
-    );
-
-    return () => unsubscribe();
-  }, []);
-
-  // Load products in real time
-  useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, "products"),
-      (snapshot) => {
-        const loadedProducts = snapshot.docs.map((item) => ({
-          ...item.data(),
-          firestoreId: item.id,
-        }));
-
-        setProducts(loadedProducts);
-      },
-      (err) => {
-        console.log("Products Error:", err);
-      },
-    );
-
-    return () => unsubscribe();
+    fetchData();
   }, []);
 
   // Upload category image to Cloudinary
@@ -199,7 +122,7 @@ function AdminCategories() {
           setError(response.error?.message || "Image upload failed.");
         }
       } catch (err) {
-        console.log("Cloudinary Response Error:", err);
+        console.error("Cloudinary Response Error:", err);
         setError("Unable to process uploaded image.");
       } finally {
         setUploading(false);
@@ -233,8 +156,8 @@ function AdminCategories() {
 
     const duplicate = categories.some(
       (category) =>
-        category.name.toLowerCase() === trimmedName.toLowerCase() &&
-        category.id !== editId,
+        category.name?.toLowerCase() === trimmedName.toLowerCase() &&
+        String(getCategoryId(category)) !== String(editId),
     );
 
     if (duplicate) {
@@ -248,71 +171,97 @@ function AdminCategories() {
     try {
       if (editId) {
         const oldCategory = categories.find(
-          (category) => category.id === editId,
+          (category) => String(getCategoryId(category)) === String(editId),
         );
 
         if (!oldCategory) {
           throw new Error("Category not found.");
         }
 
+        const categoryResponse = await fetch(
+          `${API_URL}/categories/${editId}`,
+          {
+            method: "PUT",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              name: trimmedName,
+              image: image.trim(),
+              updatedAt: new Date().toISOString(),
+            }),
+          },
+        );
+
+        if (!categoryResponse.ok) {
+          const data = await categoryResponse.json();
+          throw new Error(data.message || "Unable to update category.");
+        }
+
+        // Update category name in all related products
         const affectedProducts = products.filter(
           (product) => product.category === oldCategory.name,
         );
 
-        const chunkSize = 450;
+        const updateResults = await Promise.all(
+          affectedProducts.map(async (product) => {
+            const productId = getProductId(product);
 
-        if (affectedProducts.length === 0) {
-          await updateDoc(doc(db, "categories", editId), {
-            name: trimmedName,
-            image: image.trim(),
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          for (let i = 0; i < affectedProducts.length; i += chunkSize) {
-            const batch = writeBatch(db);
-
-            if (i === 0) {
-              batch.update(doc(db, "categories", editId), {
-                name: trimmedName,
-                image: image.trim(),
-                updatedAt: serverTimestamp(),
-              });
+            if (!productId) {
+              throw new Error(
+                `Product ID missing for ${product.name || "a product"}.`,
+              );
             }
 
-            const currentChunk = affectedProducts.slice(i, i + chunkSize);
-
-            currentChunk.forEach((product) => {
-              batch.update(doc(db, "products", product.firestoreId), {
+            const response = await fetch(`${API_URL}/products/${productId}`, {
+              method: "PUT",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
                 category: trimmedName,
-              });
+              }),
             });
 
-            await batch.commit();
-          }
-        }
+            if (!response.ok) {
+              throw new Error(
+                `Unable to update product: ${product.name || productId}`,
+              );
+            }
+
+            return response;
+          }),
+        );
+
+        console.log("Updated related products:", updateResults.length);
 
         alert("Category updated successfully!");
       } else {
-        const id = createCategoryId(trimmedName);
-
-        if (!id) {
-          alert("Please enter a valid category name.");
-          return;
-        }
-
-        await setDoc(doc(db, "categories", id), {
-          name: trimmedName,
-          image: image.trim(),
-          createdAt: serverTimestamp(),
+        const categoryResponse = await fetch(`${API_URL}/categories`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            name: trimmedName,
+            image: image.trim(),
+            createdAt: new Date().toISOString(),
+          }),
         });
+
+        if (!categoryResponse.ok) {
+          const data = await categoryResponse.json();
+          throw new Error(data.message || "Unable to add category.");
+        }
 
         alert("New category added successfully!");
       }
 
       resetForm();
+      await fetchData();
     } catch (err) {
-      console.log("Save Category Error:", err);
-      setError("Unable to save category. Please try again.");
+      console.error("Save Category Error:", err);
+      setError(err.message || "Unable to save category. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -320,9 +269,9 @@ function AdminCategories() {
 
   // Edit category
   const handleEdit = (category) => {
-    setName(category.name);
+    setName(category.name || "");
     setImage(category.image || "");
-    setEditId(category.id);
+    setEditId(getCategoryId(category));
 
     window.scrollTo({
       top: 0,
@@ -350,16 +299,29 @@ function AdminCategories() {
     if (!confirmed) return;
 
     try {
-      await deleteDoc(doc(db, "categories", category.id));
+      setError("");
 
-      if (editId === category.id) {
+      const categoryId = getCategoryId(category);
+
+      const response = await fetch(`${API_URL}/categories/${categoryId}`, {
+        method: "DELETE",
+      });
+
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.message || "Unable to delete category.");
+      }
+
+      if (String(editId) === String(categoryId)) {
         resetForm();
       }
 
+      await fetchData();
+
       alert("Category deleted successfully!");
     } catch (err) {
-      console.log("Delete Category Error:", err);
-      setError("Unable to delete category.");
+      console.error("Delete Category Error:", err);
+      setError(err.message || "Unable to delete category.");
     }
   };
 
@@ -493,7 +455,10 @@ function AdminCategories() {
               ).length;
 
               return (
-                <div className="admin-product-card" key={category.id}>
+                <div
+                  className="admin-product-card"
+                  key={getCategoryId(category)}
+                >
                   {category.image && (
                     <img src={category.image} alt={category.name} />
                   )}

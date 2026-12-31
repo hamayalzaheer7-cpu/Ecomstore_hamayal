@@ -1,16 +1,6 @@
 import { useState, useEffect } from "react";
 import { Search, ShoppingBag, Eye, X, Check } from "lucide-react";
 
-import {
-  collection,
-  doc,
-  onSnapshot,
-  updateDoc,
-  serverTimestamp,
-} from "firebase/firestore";
-
-import { db } from "../Config/firebase";
-
 function AdminOrders() {
   const [orders, setOrders] = useState([]);
   const [search, setSearch] = useState("");
@@ -56,66 +46,107 @@ function AdminOrders() {
     },
   };
 
-  // Fetch orders live from Firebase
+  // Fetch orders from MongoDB API
   useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, "orders"),
-      (snapshot) => {
-        const ordersData = snapshot.docs.map((orderDoc) => ({
-          ...orderDoc.data(),
-          firestoreId: orderDoc.id,
-        }));
+    let active = true;
+
+    const fetchOrders = async () => {
+      try {
+        const response = await fetch("http://localhost:5000/api/orders");
+
+        if (!response.ok) {
+          throw new Error("Unable to fetch orders.");
+        }
+
+        const data = await response.json();
+
+        if (!active) return;
+
+        const ordersData = Array.isArray(data) ? data : [];
 
         ordersData.sort((a, b) => {
-          const dateA = a.createdAt?.toMillis
-            ? a.createdAt.toMillis()
-            : new Date(a.orderDate || 0).getTime();
+          const dateA = new Date(a.createdAt || a.orderDate || 0).getTime();
 
-          const dateB = b.createdAt?.toMillis
-            ? b.createdAt.toMillis()
-            : new Date(b.orderDate || 0).getTime();
+          const dateB = new Date(b.createdAt || b.orderDate || 0).getTime();
 
           return dateB - dateA;
         });
 
         setOrders(ordersData);
-        setLoading(false);
         setError("");
-      },
-      (firebaseError) => {
-        console.error("Orders fetching error:", firebaseError);
-        setError("Unable to load orders. Please check Firebase permissions.");
-        setLoading(false);
-      },
-    );
+      } catch (fetchError) {
+        console.error("Orders fetching error:", fetchError);
 
-    return () => unsubscribe();
+        if (active) {
+          setError("Unable to load orders from MongoDB.");
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    };
+
+    fetchOrders();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
-  // Update order status in Firebase
+  // Update order status in MongoDB
   const updateStatus = async (order, newStatus) => {
-    if (!order?.firestoreId || updatingOrder) return;
+    const documentId = order._id || order.id;
+
+    if (!documentId || updatingOrder) return;
 
     if ((order.status || "Pending") === newStatus) return;
 
-    const documentId = order.firestoreId;
-
     try {
-      setUpdatingOrder(documentId);
+      setUpdatingOrder(String(documentId));
 
-      await updateDoc(doc(db, "orders", documentId), {
+      const response = await fetch(
+        `http://localhost:5000/api/orders/${documentId}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            status: newStatus,
+            orderStatus: newStatus,
+          }),
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to update order.");
+      }
+
+      const updatedOrder = data.order || {
+        ...order,
         status: newStatus,
-        updatedAt: serverTimestamp(),
-      });
+        orderStatus: newStatus,
+      };
+
+      setOrders((previous) =>
+        previous.map((item) =>
+          String(item._id || item.id) === String(documentId)
+            ? updatedOrder
+            : item,
+        ),
+      );
 
       setSelectedOrder((previous) =>
-        previous?.firestoreId === documentId
-          ? { ...previous, status: newStatus }
+        previous && String(previous._id || previous.id) === String(documentId)
+          ? updatedOrder
           : previous,
       );
-    } catch (firebaseError) {
-      console.error("Order status update error:", firebaseError);
-      alert("Unable to update order status. Please try again.");
+    } catch (updateError) {
+      console.error("Order status update error:", updateError);
+      alert(updateError.message || "Unable to update order status.");
     } finally {
       setUpdatingOrder("");
     }
@@ -158,7 +189,10 @@ function AdminOrders() {
   // Status buttons
   const renderStatusButtons = (order) => {
     const currentStatus = order.status || "Pending";
-    const isUpdating = updatingOrder === order.firestoreId;
+
+    const documentId = String(order._id || order.id);
+
+    const isUpdating = updatingOrder === documentId;
 
     return (
       <div
@@ -195,6 +229,7 @@ function AdminOrders() {
               }}
             >
               {active && <Check size={11} style={{ marginRight: 3 }} />}
+
               {isUpdating && active ? "Updating..." : status}
             </button>
           );
@@ -206,13 +241,17 @@ function AdminOrders() {
   // Search and status filter
   const filteredOrders = orders.filter((order) => {
     const customerName = getCustomerName(order);
-    const orderId = String(order.orderId || order.firestoreId || "");
+
+    const orderId = String(
+      order.orderId || order.orderNumber || order._id || order.id || "",
+    );
 
     const matchesSearch =
       customerName.toLowerCase().includes(search.toLowerCase()) ||
       orderId.toLowerCase().includes(search.toLowerCase());
 
     const orderStatus = order.status || "Pending";
+
     const matchesFilter = filter === "All" || orderStatus === filter;
 
     return matchesSearch && matchesFilter;
@@ -229,6 +268,7 @@ function AdminOrders() {
 
         <div className="admin-orders-count">
           <ShoppingBag size={22} />
+
           <div>
             <strong>{orders.length}</strong>
             <span>Total Orders</span>
@@ -325,28 +365,44 @@ function AdminOrders() {
               </thead>
 
               <tbody>
-                {filteredOrders.map((order, index) => (
-                  <tr key={order.firestoreId || order.orderId || index}>
-                    <td>#{order.orderId || order.firestoreId || "N/A"}</td>
+                {filteredOrders.map((order, index) => {
+                  const documentId =
+                    order.orderId ||
+                    order.orderNumber ||
+                    order._id ||
+                    order.id ||
+                    index;
 
-                    <td>{getCustomerName(order)}</td>
+                  return (
+                    <tr key={String(documentId)}>
+                      <td>#{documentId}</td>
 
-                    <td>{order.orderDate || "N/A"}</td>
+                      <td>{getCustomerName(order)}</td>
 
-                    <td>Rs. {formatPrice(order.total)}</td>
+                      <td>
+                        {order.orderDate ||
+                          (order.createdAt
+                            ? new Date(order.createdAt).toLocaleDateString(
+                                "en-PK",
+                              )
+                            : "N/A")}
+                      </td>
 
-                    <td>{renderStatusButtons(order)}</td>
+                      <td>Rs. {formatPrice(order.total)}</td>
 
-                    <td>
-                      <button
-                        className="admin-order-view-btn"
-                        onClick={() => setSelectedOrder(order)}
-                      >
-                        <Eye size={16} /> View
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                      <td>{renderStatusButtons(order)}</td>
+
+                      <td>
+                        <button
+                          className="admin-order-view-btn"
+                          onClick={() => setSelectedOrder(order)}
+                        >
+                          <Eye size={16} /> View
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -366,7 +422,14 @@ function AdminOrders() {
             <div className="admin-order-modal-heading">
               <div>
                 <p>ORDER DETAILS</p>
-                <h2>#{selectedOrder.orderId || selectedOrder.firestoreId}</h2>
+
+                <h2>
+                  #
+                  {selectedOrder.orderId ||
+                    selectedOrder.orderNumber ||
+                    selectedOrder._id ||
+                    selectedOrder.id}
+                </h2>
               </div>
 
               <button onClick={() => setSelectedOrder(null)}>

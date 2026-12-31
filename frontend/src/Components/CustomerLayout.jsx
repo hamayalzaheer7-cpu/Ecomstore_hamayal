@@ -15,10 +15,6 @@ import {
   ChevronRight,
 } from "lucide-react";
 
-import { signOut } from "firebase/auth";
-import { doc, onSnapshot } from "firebase/firestore";
-import { auth, db } from "../Config/firebase";
-
 function CustomerLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [storeName, setStoreName] = useState("ÉLAN STUDIO");
@@ -28,18 +24,38 @@ function CustomerLayout() {
     localStorage.getItem("elan-customer-login") || "{}",
   );
 
+  // Load store settings from MongoDB API
   useEffect(() => {
-    const unsubscribe = onSnapshot(
-      doc(db, "settings", "storeSettings"),
-      (snapshot) => {
-        if (snapshot.exists()) {
-          setStoreName(snapshot.data().storeName || "ÉLAN STUDIO");
-        }
-      },
-      (error) => console.error("Store settings error:", error),
-    );
+    const fetchStoreSettings = async () => {
+      try {
+        const response = await fetch("http://localhost:5000/api/settings");
 
-    return () => unsubscribe();
+        if (!response.ok) {
+          throw new Error("Unable to fetch store settings.");
+        }
+
+        const result = await response.json();
+
+        const settings = Array.isArray(result)
+          ? result
+          : result.settings || [result];
+
+        const storeSettings = settings.find(
+          (item) =>
+            item.id === "storeSettings" ||
+            item.key === "storeSettings" ||
+            item._id === "storeSettings",
+        );
+
+        if (storeSettings?.storeName?.trim()) {
+          setStoreName(storeSettings.storeName.trim());
+        }
+      } catch (error) {
+        console.error("Store settings error:", error);
+      }
+    };
+
+    fetchStoreSettings();
   }, []);
 
   const menuItems = [
@@ -76,18 +92,14 @@ function CustomerLayout() {
     },
   ];
 
-  const handleLogout = async () => {
-    try {
-      await signOut(auth);
+  // Logout using MongoDB JWT authentication
+  const handleLogout = () => {
+    localStorage.removeItem("elan-customer-login");
+    localStorage.removeItem("elan-customer-token");
 
-      localStorage.removeItem("elan-customer-login");
-      window.dispatchEvent(new Event("customer-login-updated"));
+    window.dispatchEvent(new Event("customer-login-updated"));
 
-      navigate("/", { replace: true });
-    } catch (error) {
-      console.error("Logout Error:", error);
-      alert("Logout failed. Please try again.");
-    }
+    navigate("/", { replace: true });
   };
 
   return (

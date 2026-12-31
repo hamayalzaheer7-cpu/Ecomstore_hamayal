@@ -1,13 +1,5 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import {
-  doc,
-  setDoc,
-  serverTimestamp,
-  collection,
-  getDocs,
-} from "firebase/firestore";
-import { db } from "../Config/firebase";
 
 function getCustomerInfo() {
   const loggedInCustomer = JSON.parse(
@@ -16,23 +8,23 @@ function getCustomerInfo() {
 
   const customers = JSON.parse(localStorage.getItem("elan-customers") || "[]");
 
+  const customerId = loggedInCustomer?.id || loggedInCustomer?._id;
+
   const registeredCustomer = customers.find(
-    (item) => String(item.id) === String(loggedInCustomer?.id),
+    (item) => String(item.id || item._id) === String(customerId),
   );
 
   const allAddresses = JSON.parse(
     localStorage.getItem("elan-addresses") || "{}",
   );
 
-  const addresses = loggedInCustomer?.id
-    ? allAddresses[loggedInCustomer.id] || []
-    : [];
+  const addresses = customerId ? allAddresses[customerId] || [] : [];
 
   const firstAddress = addresses[0] || {};
 
   return {
     customer: {
-      id: loggedInCustomer?.id || null,
+      id: customerId || null,
       name:
         firstAddress.fullName ||
         registeredCustomer?.name ||
@@ -64,27 +56,32 @@ function validateCoupon(coupon, subtotal) {
     return "Invalid coupon code.";
   }
 
-  if (!coupon.active) {
+  const isActive = coupon.active ?? coupon.isActive;
+
+  if (!isActive) {
     return "This coupon is inactive.";
   }
 
-  if (coupon.expiry && coupon.expiry < getToday()) {
+  const expiry = coupon.expiry || coupon.endDate;
+
+  if (expiry && expiry < getToday()) {
     return "This coupon has expired.";
   }
 
-  if (subtotal < Number(coupon.minOrder || 0)) {
-    return `Minimum order should be Rs. ${Number(
-      coupon.minOrder || 0,
-    ).toLocaleString("en-PK")}.`;
+  const minimumOrder = Number(coupon.minOrder ?? coupon.minOrderAmount ?? 0);
+
+  if (subtotal < minimumOrder) {
+    return `Minimum order should be Rs. ${minimumOrder.toLocaleString("en-PK")}.`;
   }
 
-  const value = Number(coupon.value);
+  const type = coupon.type || coupon.discountType;
+  const value = Number(coupon.value ?? coupon.discountValue);
 
   if (
     !Number.isFinite(value) ||
     value <= 0 ||
-    (coupon.type === "percentage" && value > 100) ||
-    !["percentage", "fixed"].includes(coupon.type)
+    (type === "percentage" && value > 100) ||
+    !["percentage", "fixed"].includes(type)
   ) {
     return "Invalid discount value.";
   }
@@ -95,12 +92,28 @@ function validateCoupon(coupon, subtotal) {
 function calculateDiscount(coupon, subtotal) {
   if (!coupon) return 0;
 
-  const amount =
-    coupon.type === "percentage"
-      ? (subtotal * Number(coupon.value)) / 100
-      : Number(coupon.value);
+  const type = coupon.type || coupon.discountType;
+  const value = Number(coupon.value ?? coupon.discountValue);
+
+  const amount = type === "percentage" ? (subtotal * value) / 100 : value;
 
   return Math.min(amount, subtotal);
+}
+
+async function fetchCoupons(token) {
+  const response = await fetch("http://localhost:5000/api/discounts", {
+    headers: {
+      Authorization: token ? `Bearer ${token}` : "",
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error("Unable to fetch discount coupons.");
+  }
+
+  const result = await response.json();
+
+  return Array.isArray(result) ? result : result.discounts || [];
 }
 
 function Checkout({ cart, setCart, onBack }) {
@@ -112,7 +125,7 @@ function Checkout({ cart, setCart, onBack }) {
       localStorage.getItem("elan-customer-login") || "null",
     );
 
-    return Boolean(customer?.id);
+    return Boolean(customer?.id || customer?._id);
   });
 
   const [isSaving, setIsSaving] = useState(false);
@@ -194,7 +207,7 @@ function Checkout({ cart, setCart, onBack }) {
     }
   };
 
-  // Apply coupon from Firebase
+  // Apply coupon from MongoDB
   const applyCoupon = async () => {
     const code = couponCode.trim().toUpperCase();
 
@@ -209,13 +222,8 @@ function Checkout({ cart, setCart, onBack }) {
       setIsApplyingCoupon(true);
       setCouponMessage("");
 
-      // Get latest coupons from Firestore
-      const snapshot = await getDocs(collection(db, "discounts"));
-
-      const coupons = snapshot.docs.map((couponDoc) => ({
-        ...couponDoc.data(),
-        id: couponDoc.id,
-      }));
+      const token = localStorage.getItem("elan-customer-token");
+      const coupons = await fetchCoupons(token);
 
       const coupon = coupons.find(
         (item) => String(item.code || "").toUpperCase() === code,
@@ -247,7 +255,7 @@ function Checkout({ cart, setCart, onBack }) {
     setCouponMessage("Coupon removed.");
   };
 
-  // Place order in Firebase
+  // Place order in MongoDB
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -257,7 +265,9 @@ function Checkout({ cart, setCart, onBack }) {
       localStorage.getItem("elan-customer-login") || "null",
     );
 
-    if (!loggedInCustomer?.id) {
+    const customerId = loggedInCustomer?.id || loggedInCustomer?._id;
+
+    if (!customerId) {
       alert("Please login before placing an order.");
 
       navigate("/customer-login", {
@@ -295,16 +305,13 @@ function Checkout({ cart, setCart, onBack }) {
     try {
       setIsSaving(true);
 
+      const token = localStorage.getItem("elan-customer-token");
+
       let finalCoupon = null;
 
       // Verify coupon again before placing order
       if (appliedCoupon) {
-        const snapshot = await getDocs(collection(db, "discounts"));
-
-        const coupons = snapshot.docs.map((couponDoc) => ({
-          ...couponDoc.data(),
-          id: couponDoc.id,
-        }));
+        const coupons = await fetchCoupons(token);
 
         finalCoupon = coupons.find(
           (item) =>
@@ -317,9 +324,11 @@ function Checkout({ cart, setCart, onBack }) {
         if (validationMessage) {
           setAppliedCoupon(null);
           setCouponMessage(validationMessage);
+
           alert(
             "Your coupon is no longer valid. Please apply another coupon or continue without it.",
           );
+
           return;
         }
       }
@@ -334,14 +343,14 @@ function Checkout({ cart, setCart, onBack }) {
         id: orderId,
         orderId,
 
-        customerId: loggedInCustomer.id,
+        customerId,
         customerName: customerDetails.name,
         customerEmail: customerDetails.email || loggedInCustomer.email || "",
         customerPhone: customerDetails.phone,
         email: customerDetails.email || loggedInCustomer.email || "",
 
         customer: {
-          id: loggedInCustomer.id,
+          id: customerId,
           name: customerDetails.name,
           email: customerDetails.email || loggedInCustomer.email || "",
           phone: customerDetails.phone,
@@ -378,18 +387,34 @@ function Checkout({ cart, setCart, onBack }) {
         paymentMethod: "Cash on Delivery",
         orderDate: new Date().toLocaleString(),
         status: "Pending",
-        createdAt: serverTimestamp(),
+        createdAt: new Date().toISOString(),
       };
 
-      // Save order in Firestore
-      await setDoc(doc(db, "orders", orderId), newOrder);
+      // Save order through MongoDB API
+      const response = await fetch("http://localhost:5000/api/orders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: token ? `Bearer ${token}` : "",
+        },
+        body: JSON.stringify(newOrder),
+      });
 
-      setOrderNumber(orderId);
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || "Unable to save your order.");
+      }
+
+      const savedOrder = result.order || result;
+
+      setOrderNumber(savedOrder.orderId || savedOrder.orderNumber || orderId);
+
       setCart([]);
       setOrderPlaced(true);
     } catch (error) {
       console.error("Order saving error:", error);
-      alert("Unable to place your order. Please try again.");
+      alert(error.message || "Unable to place your order. Please try again.");
     } finally {
       setIsSaving(false);
     }
@@ -551,7 +576,7 @@ function Checkout({ cart, setCart, onBack }) {
             </div>
           ))}
 
-          {/* Firebase Coupon Section */}
+          {/* MongoDB Coupon Section */}
           <div className="coupon-box">
             <h4>Have a Discount Code?</h4>
 
